@@ -9,8 +9,12 @@ const useMocks = import.meta.env.VITE_USE_MOCKS === 'true'
 
 async function startApp() {
   if (useMocks) {
-    const { worker } = await import('./mocks/browser')
-    await worker.start()
+    const [{ network }, { handlers }] = await Promise.all([
+      import('virtual:msw'),
+      import('./mocks/handlers'),
+    ])
+    network.configure({ handlers, onUnhandledFrame: 'bypass' })
+    await network.enable()
   }
   createRoot(document.getElementById('root')!).render(
   <StrictMode>
