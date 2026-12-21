@@ -20,7 +20,9 @@ export const router = createBrowserRouter([
         ),
       },
       { path: "crisis-help", element: <CrisisHelpPage /> },
-      ...(import.meta.env.VITE_USE_MOCKS === 'true' ? [{ path: 'mock-gateway/:paymentId', element: <MockGatewayPage /> }] : []),
+      ...(import.meta.env.VITE_USE_MOCKS === "true"
+        ? [{ path: "mock-gateway/:paymentId", element: <MockGatewayPage /> }]
+        : []),
       { path: "*", element: <NotFoundPage /> },
     ],
   },

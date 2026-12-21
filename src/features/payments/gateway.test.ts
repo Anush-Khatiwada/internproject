@@ -8,8 +8,16 @@ afterEach(() => {
 describe("startGateway", () => {
   it("navigates to the local mock eSewa route instead of posting", () => {
     const assign = vi.fn();
-    Object.defineProperty(window, "location", { configurable: true, value: { assign } });
-    startGateway({ provider: "esewa", payment_id: "p", form_url: "/mock-gateway/p", fields: { amount: "1" } });
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { assign },
+    });
+    startGateway({
+      provider: "esewa",
+      payment_id: "p",
+      form_url: "/mock-gateway/p",
+      fields: { amount: "1" },
+    });
     expect(assign).toHaveBeenCalledWith("/mock-gateway/p");
     expect(document.querySelector("form")).toBeNull();
   });

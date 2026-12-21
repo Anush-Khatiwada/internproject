@@ -1,10 +1,209 @@
-const windows=(days:number[])=>days.flatMap((day,i)=>[{id:i*2+1,day_of_week:day,start_time:'10:00:00',end_time:'14:00:00'},{id:i*2+2,day_of_week:day,start_time:'16:00:00',end_time:'19:00:00'}])
-const specialityNames=[['relationship','Relationship support','सम्बन्ध सहयोग'],['anxiety','Stress and anxiety','तनाव र चिन्ता'],['family','Family wellbeing','पारिवारिक सुख'],['self-care','Self-care','आत्महेरचाह'],['communication','Communication','सञ्चार'],['life-changes','Life changes','जीवनका परिवर्तन'],['grief','Grief support','शोक सहयोग'],['confidence','Confidence','आत्मविश्वास']]
-export const seed={
- users:[{id:'c78c3f56-62a8-4a36-8f38-cf482178a501',email:'demo.user@example.com',password:'Demo@12345',phone:'',role:'user',preferred_language:'en',is_onboarded:false,date_joined:'2026-12-21T10:00:00Z'},{id:'e931b817-3943-442d-a51c-95d8353df102',email:'demo.pro@example.com',password:'Demo@12345',phone:'',role:'professional',preferred_language:'ne',is_onboarded:true,date_joined:'2026-12-21T10:00:00Z'},{id:'a4f72de0-9f32-4c26-91c6-a10a9db77403',email:'demo.admin@example.com',password:'Demo@12345',phone:'',role:'admin',preferred_language:'en',is_onboarded:true,date_joined:'2026-12-21T10:00:00Z'}],
- specialities:specialityNames.map(([slug,en,ne],i)=>({id:i+1,slug,name:{en,ne}})),
- professionals:Array.from({length:6},(_,i)=>({id:['73c710c1-2e66-4a78-9f61-1dc742a5f104','29bce79d-2a4e-4dbe-a20b-7385c08a2515','a0c99029-11c3-4f4d-bf9f-91aad0a26126','f0148703-a949-4c94-b0d4-af110ca7c527','0c64e8a3-1cf6-46f5-8b0b-0ca857780128','f26188fa-8a79-4409-a8b2-4335ea7c5429'][i],display_name:['Maya Karki','Suman Thapa','Anita Gurung','Rohan Shrestha','Nisha Rai','Bikram Lama'][i],photo:null,headline:{en:['Counsellor','Wellbeing guide','Family support','Counsellor','Listening support','Wellbeing guide'][i],ne:['परामर्शदाता','सुख सहयोगी','परिवार सहयोग','परामर्शदाता','सुन्ने सहयोग','सुख सहयोगी'][i]},bio:{en:'A supportive space for reflection and conversation.',ne:'आत्मचिन्तन र कुराकानीका लागि सहयोगी ठाउँ।'},specialities:[{id:i+1,slug:specialityNames[i][0],name:specialityNames[i][1]}],languages:i%2?['ne']:['en','ne'],years_experience:2+i*2,session_rate:['1200.00','1500.00','1800.00','1000.00','2000.00','1300.00'][i],offers_free_intro:i===1||i===4,session_types:[['video','chat'],['audio'],['video','audio'],['chat','video'],['audio','chat'],['video']][i],is_accepting_clients:true,verification_status:'verified',user_id:i===0?'e931b817-3943-442d-a51c-95d8353df102':null,availability:windows([i%7,(i+2)%7])})).concat([{id:'d5829322-8ed5-4b6c-9c88-e0c8d2a2a130',display_name:'Pending Sample',photo:null,headline:{en:'Pending professional',ne:'स्वीकृति बाँकी'},bio:{en:'Pending profile.',ne:'स्वीकृति बाँकी प्रोफाइल।'},specialities:[],languages:['en'],years_experience:1,session_rate:'1000.00',offers_free_intro:false,session_types:['video'],is_accepting_clients:true,verification_status:'pending',user_id:null,availability:windows([1])}]),
- topics:[...(['relationship','just_talk','self_help'] as const).flatMap((section,si)=>[0,1,2].map(i=>({id:si*3+i+1,section,title:{en:`Sample ${section} topic ${i+1}`,ne:`नमूना सहयोग विषय ${i+1}`},body:{en:'Take a moment to notice what feels supportive to you.',ne:'तपाईंलाई सहयोगी लाग्ने कुरा पहिचान गर्न केही समय लिनुहोस्।'}})))],
- exercises:Array.from({length:10},(_,i)=>({id:i+1,category:['communication','conflict_resolution','trust','intimacy','self_care'][i%5],title:{en:`Sample reflection ${i+1}`,ne:`नमूना आत्मचिन्तन ${i+1}`},description:{en:'A gentle activity for personal reflection.',ne:'व्यक्तिगत आत्मचिन्तनका लागि सरल अभ्यास।'},steps:[{en:'Pause and notice your thoughts.',ne:'एकछिन रोकिनुहोस् र आफ्ना विचार नियाल्नुहोस्।'},{en:'Write one thing you value.',ne:'तपाईंले महत्त्व दिने एउटा कुरा लेख्नुहोस्।'}],duration_minutes:10})),
- crisis:[{id:1,name:'PLACEHOLDER Crisis Line',phone:'000-000-0000',alt_phone:'000-000-0000',description:'PLACEHOLDER only; not a real service.',region:'PLACEHOLDER',is_24_7:false}],talkRequests:[],completions:[],onboarding:{},journal:[],payments:[],bookings:[]
-}
+const windows = (days: number[]) =>
+  days.flatMap((day, i) => [
+    {
+      id: i * 2 + 1,
+      day_of_week: day,
+      start_time: "10:00:00",
+      end_time: "14:00:00",
+    },
+    {
+      id: i * 2 + 2,
+      day_of_week: day,
+      start_time: "16:00:00",
+      end_time: "19:00:00",
+    },
+  ]);
+const specialityNames = [
+  ["relationship", "Relationship support", "सम्बन्ध सहयोग"],
+  ["anxiety", "Stress and anxiety", "तनाव र चिन्ता"],
+  ["family", "Family wellbeing", "पारिवारिक सुख"],
+  ["self-care", "Self-care", "आत्महेरचाह"],
+  ["communication", "Communication", "सञ्चार"],
+  ["life-changes", "Life changes", "जीवनका परिवर्तन"],
+  ["grief", "Grief support", "शोक सहयोग"],
+  ["confidence", "Confidence", "आत्मविश्वास"],
+];
+export const seed = {
+  users: [
+    {
+      id: "c78c3f56-62a8-4a36-8f38-cf482178a501",
+      email: "demo.user@example.com",
+      password: "Demo@12345",
+      phone: "",
+      role: "user",
+      preferred_language: "en",
+      is_onboarded: false,
+      date_joined: "2026-12-21T10:00:00Z",
+    },
+    {
+      id: "e931b817-3943-442d-a51c-95d8353df102",
+      email: "demo.pro@example.com",
+      password: "Demo@12345",
+      phone: "",
+      role: "professional",
+      preferred_language: "ne",
+      is_onboarded: true,
+      date_joined: "2026-12-21T10:00:00Z",
+    },
+    {
+      id: "a4f72de0-9f32-4c26-91c6-a10a9db77403",
+      email: "demo.admin@example.com",
+      password: "Demo@12345",
+      phone: "",
+      role: "admin",
+      preferred_language: "en",
+      is_onboarded: true,
+      date_joined: "2026-12-21T10:00:00Z",
+    },
+  ],
+  specialities: specialityNames.map(([slug, en, ne], i) => ({
+    id: i + 1,
+    slug,
+    name: { en, ne },
+  })),
+  professionals: Array.from({ length: 6 }, (_, i) => ({
+    id: [
+      "73c710c1-2e66-4a78-9f61-1dc742a5f104",
+      "29bce79d-2a4e-4dbe-a20b-7385c08a2515",
+      "a0c99029-11c3-4f4d-bf9f-91aad0a26126",
+      "f0148703-a949-4c94-b0d4-af110ca7c527",
+      "0c64e8a3-1cf6-46f5-8b0b-0ca857780128",
+      "f26188fa-8a79-4409-a8b2-4335ea7c5429",
+    ][i],
+    display_name: [
+      "Maya Karki",
+      "Suman Thapa",
+      "Anita Gurung",
+      "Rohan Shrestha",
+      "Nisha Rai",
+      "Bikram Lama",
+    ][i],
+    photo: null,
+    headline: {
+      en: [
+        "Counsellor",
+        "Wellbeing guide",
+        "Family support",
+        "Counsellor",
+        "Listening support",
+        "Wellbeing guide",
+      ][i],
+      ne: [
+        "परामर्शदाता",
+        "सुख सहयोगी",
+        "परिवार सहयोग",
+        "परामर्शदाता",
+        "सुन्ने सहयोग",
+        "सुख सहयोगी",
+      ][i],
+    },
+    bio: {
+      en: "A supportive space for reflection and conversation.",
+      ne: "आत्मचिन्तन र कुराकानीका लागि सहयोगी ठाउँ।",
+    },
+    specialities: [
+      { id: i + 1, slug: specialityNames[i][0], name: specialityNames[i][1] },
+    ],
+    languages: i % 2 ? ["ne"] : ["en", "ne"],
+    years_experience: 2 + i * 2,
+    session_rate: [
+      "1200.00",
+      "1500.00",
+      "1800.00",
+      "1000.00",
+      "2000.00",
+      "1300.00",
+    ][i],
+    offers_free_intro: i === 1 || i === 4,
+    session_types: [
+      ["video", "chat"],
+      ["audio"],
+      ["video", "audio"],
+      ["chat", "video"],
+      ["audio", "chat"],
+      ["video"],
+    ][i],
+    is_accepting_clients: true,
+    verification_status: "verified",
+    user_id: i === 0 ? "e931b817-3943-442d-a51c-95d8353df102" : null,
+    availability: windows([i % 7, (i + 2) % 7]),
+  })).concat([
+    {
+      id: "d5829322-8ed5-4b6c-9c88-e0c8d2a2a130",
+      display_name: "Pending Sample",
+      photo: null,
+      headline: { en: "Pending professional", ne: "स्वीकृति बाँकी" },
+      bio: { en: "Pending profile.", ne: "स्वीकृति बाँकी प्रोफाइल।" },
+      specialities: [],
+      languages: ["en"],
+      years_experience: 1,
+      session_rate: "1000.00",
+      offers_free_intro: false,
+      session_types: ["video"],
+      is_accepting_clients: true,
+      verification_status: "pending",
+      user_id: null,
+      availability: windows([1]),
+    },
+  ]),
+  topics: [
+    ...(["relationship", "just_talk", "self_help"] as const).flatMap(
+      (section, si) =>
+        [0, 1, 2].map((i) => ({
+          id: si * 3 + i + 1,
+          section,
+          title: {
+            en: `Sample ${section} topic ${i + 1}`,
+            ne: `नमूना सहयोग विषय ${i + 1}`,
+          },
+          body: {
+            en: "Take a moment to notice what feels supportive to you.",
+            ne: "तपाईंलाई सहयोगी लाग्ने कुरा पहिचान गर्न केही समय लिनुहोस्।",
+          },
+        })),
+    ),
+  ],
+  exercises: Array.from({ length: 10 }, (_, i) => ({
+    id: i + 1,
+    category: [
+      "communication",
+      "conflict_resolution",
+      "trust",
+      "intimacy",
+      "self_care",
+    ][i % 5],
+    title: { en: `Sample reflection ${i + 1}`, ne: `नमूना आत्मचिन्तन ${i + 1}` },
+    description: {
+      en: "A gentle activity for personal reflection.",
+      ne: "व्यक्तिगत आत्मचिन्तनका लागि सरल अभ्यास।",
+    },
+    steps: [
+      {
+        en: "Pause and notice your thoughts.",
+        ne: "एकछिन रोकिनुहोस् र आफ्ना विचार नियाल्नुहोस्।",
+      },
+      {
+        en: "Write one thing you value.",
+        ne: "तपाईंले महत्त्व दिने एउटा कुरा लेख्नुहोस्।",
+      },
+    ],
+    duration_minutes: 10,
+  })),
+  crisis: [
+    {
+      id: 1,
+      name: "PLACEHOLDER Crisis Line",
+      phone: "000-000-0000",
+      alt_phone: "000-000-0000",
+      description: "PLACEHOLDER only; not a real service.",
+      region: "PLACEHOLDER",
+      is_24_7: false,
+    },
+  ],
+  talkRequests: [],
+  completions: [],
+  onboarding: {},
+  journal: [],
+  payments: [],
+  bookings: [],
+};
