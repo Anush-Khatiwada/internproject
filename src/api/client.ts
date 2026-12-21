@@ -1,4 +1,5 @@
 import { getAccessToken } from "../auth/token";
+import { getLanguage } from "../lib/language";
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -17,10 +18,22 @@ export async function apiFetch<T>(
   const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "";
-  const response = await fetch(
+  const url = new URL(
     `${baseUrl.replace(/\/$/, "")}/${path.replace(/^\//, "")}`,
-    { ...init, headers },
+    "http://localhost",
   );
+  const localized = [
+    "support-topics/",
+    "exercises/",
+    "professionals/",
+    "crisis/resources/",
+  ].some((prefix) => path.replace(/^\//, "").startsWith(prefix));
+  if (localized && !url.searchParams.has("lang"))
+    url.searchParams.set("lang", getLanguage());
+  const target = baseUrl.startsWith("http")
+    ? url.toString()
+    : `${url.pathname}${url.search}`;
+  const response = await fetch(target, { ...init, headers });
   if (!response.ok)
     throw new ApiError(
       response.status,
