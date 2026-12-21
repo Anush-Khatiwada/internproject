@@ -25,7 +25,7 @@ class BookingSerializer(serializers.ModelSerializer):
 
 
 class CreateBookingSerializer(serializers.ModelSerializer):
-    professional_id = serializers.UUIDField(write_only=True)
+    professional_id = serializers.IntegerField(write_only=True)
 
     class Meta:
         model = Booking
