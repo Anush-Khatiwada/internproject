@@ -2,6 +2,7 @@ import { createBrowserRouter } from "react-router-dom";
 import { AppLayout } from "../components/layout/AppLayout";
 import { CrisisHelpPage } from "../pages/CrisisHelpPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
+import { MockGatewayPage } from "../pages/MockGatewayPage";
 
 export const router = createBrowserRouter([
   {
@@ -19,6 +20,7 @@ export const router = createBrowserRouter([
         ),
       },
       { path: "crisis-help", element: <CrisisHelpPage /> },
+      ...(import.meta.env.VITE_USE_MOCKS === 'true' ? [{ path: 'mock-gateway/:paymentId', element: <MockGatewayPage /> }] : []),
       { path: "*", element: <NotFoundPage /> },
     ],
   },

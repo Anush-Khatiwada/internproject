@@ -4,6 +4,10 @@ export function startGateway(result: PaymentInitiate): void {
     window.location.assign(result.payment_url);
     return;
   }
+  if (import.meta.env.VITE_USE_MOCKS === 'true' && result.form_url.startsWith('/mock-gateway/')) {
+    window.location.assign(result.form_url)
+    return
+  }
   const form = document.createElement("form");
   form.method = "POST";
   form.action = result.form_url;
