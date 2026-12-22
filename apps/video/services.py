@@ -8,6 +8,10 @@ from .zoom_client import ZoomAPIError, ZoomClient
 logger = logging.getLogger(__name__)
 
 
+class VideoProvisioningError(Exception):
+    pass
+
+
 def ensure_room(booking):
     """
     Idempotent: create the Zoom meeting, register the two participants, approve them.
@@ -57,10 +61,10 @@ def ensure_room(booking):
             room.provider_meta["registrants"][participant.email.lower()] = info
         room.save(update_fields=["provider_meta"])
         return room
-    except Exception:
+    except Exception as exc:
         room.status = VideoRoom.Status.FAILED
         room.save(update_fields=["status"])
-        raise
+        raise VideoProvisioningError("Video room provisioning failed.") from exc
 
 
 def _register_participant(room, user):
@@ -103,19 +107,23 @@ def _lookup_registrant(room, email):
 
 def join_payload(booking, user):
     """Per-participant join data. Called only by the booking's two participants."""
-    room = ensure_room(booking)
+    try:
+        room = ensure_room(booking)
 
-    if user == booking.professional.user:
-        # Fresh host start URL right before the session.
-        meeting = ZoomClient.request("GET", f"/meetings/{room.zoom_meeting_id}")
-        return {"role": "host", "url": meeting["start_url"]}
+        if user == booking.professional.user:
+            meeting = ZoomClient.request("GET", f"/meetings/{room.zoom_meeting_id}")
+            return {"role": "host", "url": meeting["start_url"]}
 
-    registrant = room.provider_meta["registrants"].get(user.email.lower())
-    if registrant is None:  # e.g. user changed email after provisioning
-        registrant = _register_participant(room, user)
-        room.provider_meta["registrants"][user.email.lower()] = registrant
-        room.save(update_fields=["provider_meta"])
-    return {"role": "participant", "url": registrant["join_url"]}
+        registrant = room.provider_meta["registrants"].get(user.email.lower())
+        if registrant is None:  # e.g. user changed email after provisioning
+            registrant = _register_participant(room, user)
+            room.provider_meta["registrants"][user.email.lower()] = registrant
+            room.save(update_fields=["provider_meta"])
+        return {"role": "participant", "url": registrant["join_url"]}
+    except VideoProvisioningError:
+        raise
+    except Exception as exc:
+        raise VideoProvisioningError("Video room provisioning failed.") from exc
 
 
 def end_room(booking):

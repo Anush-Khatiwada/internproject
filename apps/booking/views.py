@@ -66,6 +66,8 @@ class CounsellingSessionView(APIView):
 
     def get(self, request, booking_id):
         booking = self._booking(request, booking_id)
+        if booking.status not in (Booking.Status.CONFIRMED, Booking.Status.IN_PROGRESS):
+            return Response({"detail": "Booking is not confirmed."}, status=409)
         session = getattr(booking, "counselling_session", None)
         if session is None:
             return Response({"detail": "No session yet — payment pending."}, status=404)
@@ -73,6 +75,8 @@ class CounsellingSessionView(APIView):
 
     def post(self, request, booking_id):
         booking = self._booking(request, booking_id)
+        if booking.status not in (Booking.Status.CONFIRMED, Booking.Status.IN_PROGRESS):
+            return Response({"detail": "Booking is not confirmed."}, status=409)
         action = request.data.get("action")
         if action not in ("start", "end"):
             return Response({"detail": "action must be 'start' or 'end'."}, status=400)

@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from apps.booking.models import Booking
 
 from .models import VideoEvent, VideoRoom
-from .services import end_room, join_payload
+from .services import VideoProvisioningError, end_room, join_payload
 from .zoom_client import encrypted_token_for_validation, verify_webhook_signature
 
 logger = logging.getLogger(__name__)
@@ -32,7 +32,14 @@ class VideoRoomView(APIView):
         booking = _participant_booking(request, booking_id)
         if booking.status not in (Booking.Status.CONFIRMED, Booking.Status.IN_PROGRESS):
             return Response({"detail": "Booking is not confirmed."}, status=409)
-        return Response(join_payload(booking, request.user))
+        try:
+            return Response(join_payload(booking, request.user))
+        except VideoProvisioningError:
+            logger.exception("Video room provisioning failed for booking %s", booking.pk)
+            return Response(
+                {"detail": "Video session is temporarily unavailable. Please try again."},
+                status=502,
+            )
 
 
 class VideoRoomEndView(APIView):

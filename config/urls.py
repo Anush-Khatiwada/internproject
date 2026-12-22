@@ -30,6 +30,7 @@ urlpatterns = [
     path("api/", include("apps.journal.urls")),
     path("api/", include("apps.crisis.urls")),
     path("api/", include("apps.payment.urls")),
+    path("api/", include("apps.video.urls")),
     path("api/schema/", SpectacularAPIView.as_view()),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema")),
 ]

@@ -1,3 +1,86 @@
-from django.test import TestCase
+from datetime import timedelta
+from decimal import Decimal
+from unittest.mock import patch
 
-# Create your tests here.
+from django.utils import timezone
+from django.urls import resolve
+from rest_framework.test import APITestCase
+
+from apps.accounts.models import User
+from apps.booking.models import Booking
+from apps.professionals.models import Professional
+
+from .services import VideoProvisioningError
+from .views import VideoRoomView
+
+
+class VideoRoomEndpointTests(APITestCase):
+    def setUp(self):
+        self.client_user = User.objects.create_user(
+            email="client@example.com",
+            password="test-pass",
+        )
+        professional_user = User.objects.create_user(
+            email="professional@example.com",
+            password="test-pass",
+        )
+        professional = Professional.objects.create(
+            user=professional_user,
+            display_name="Test Professional",
+            headline={"en": "Counsellor"},
+            bio={"en": "Test profile"},
+            verification_status=Professional.Verification.VERIFIED,
+        )
+        self.booking = Booking.objects.create(
+            user=self.client_user,
+            professional=professional,
+            start=timezone.now() + timedelta(days=1),
+            end=timezone.now() + timedelta(days=1, minutes=50),
+            amount=Decimal("1000.00"),
+            status=Booking.Status.CONFIRMED,
+        )
+        self.client.force_authenticate(user=self.client_user)
+
+    def test_video_room_route_returns_502_when_provisioning_fails(self):
+        with self.assertLogs("apps.video.views", level="ERROR"):
+            with patch(
+                "apps.video.views.join_payload",
+                side_effect=VideoProvisioningError("provider unavailable"),
+            ):
+                response = self.client.get(f"/api/video/rooms/{self.booking.pk}/")
+
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(
+            response.data,
+            {"detail": "Video session is temporarily unavailable. Please try again."},
+        )
+
+    def test_legacy_counselling_endpoint_rejects_unpaid_booking(self):
+        self.booking.status = Booking.Status.PENDING_PAYMENT
+        self.booking.save(update_fields=["status"])
+
+        response = self.client.post(
+            f"/api/counselling/{self.booking.pk}/",
+            {"action": "start"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(hasattr(self.booking, "counselling_session"))
+
+    def test_video_route_is_mounted(self):
+        match = resolve(f"/api/video/rooms/{self.booking.pk}/")
+
+        self.assertIs(match.func.view_class, VideoRoomView)
+
+    def test_local_frontend_origin_is_allowed_by_cors(self):
+        response = self.client.options(
+            f"/api/video/rooms/{self.booking.pk}/",
+            HTTP_ORIGIN="http://localhost:5173",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="GET",
+        )
+
+        self.assertEqual(
+            response["Access-Control-Allow-Origin"],
+            "http://localhost:5173",
+        )
