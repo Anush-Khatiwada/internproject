@@ -1,12 +1,14 @@
 import base64
+import binascii
 import json
-from decimal import Decimal
+import logging
 from urllib.parse import urlencode
 
 import requests
 from django.conf import settings
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
+from kombu.exceptions import OperationalError as BrokerOperationalError
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -16,7 +18,14 @@ from apps.booking.models import Booking
 
 from .models import Payment
 from .serializers import PaymentSerializer
-from .services import build_esewa_payload, complete_payment, khalti_initiate, khalti_lookup, verify_esewa
+from .services import (
+    build_esewa_payload,
+    esewa_signature_is_valid,
+    khalti_initiate,
+)
+from .tasks import process_esewa_callback, process_khalti_callback
+
+logger = logging.getLogger(__name__)
 
 
 class PaymentInitiateView(APIView):
@@ -68,18 +77,28 @@ class EsewaCallbackView(APIView):
     def get(self, request):
         try:
             data = json.loads(base64.b64decode(request.query_params.get("data", "")))
-        except Exception:
+        except (binascii.Error, ValueError, TypeError):
             return Response({"detail": "Invalid callback payload."}, status=400)
-        payment = Payment.objects.filter(transaction_uuid=data.get("transaction_uuid", "")).first()
+        if not isinstance(data, dict):
+            return Response({"detail": "Invalid callback payload."}, status=400)
+        payment = Payment.objects.filter(
+            transaction_uuid=data.get("transaction_uuid", ""),
+            provider=Payment.Provider.ESEWA,
+        ).first()
         if payment is None:
             return Response({"detail": "Unknown transaction."}, status=404)
-        ok, gateway = verify_esewa(data)
-        payment.gateway_response = {"callback": data, "status_api": gateway}
-        if ok and Decimal(data.get("total_amount", "0")) == payment.amount:
-            complete_payment(payment)
-        else:
-            payment.status = Payment.Status.FAILED
-        payment.save()
+        if not esewa_signature_is_valid(data):
+            return Response({"detail": "Invalid callback signature."}, status=400)
+        if payment.status != Payment.Status.INITIATED:
+            return _redirect(payment)
+        try:
+            process_esewa_callback.delay(str(payment.pk), data)
+        except BrokerOperationalError:
+            logger.exception("Could not queue eSewa verification for payment %s", payment.pk)
+            return Response(
+                {"detail": "Payment verification is temporarily unavailable."},
+                status=503,
+            )
         return _redirect(payment)
 
 
@@ -91,18 +110,18 @@ class KhaltiCallbackView(APIView):
         payment = Payment.objects.filter(gateway_ref=pidx).first()
         if payment is None:
             return Response({"detail": "Unknown transaction."}, status=404)
-        try:
-            result = khalti_lookup(pidx)
-        except requests.RequestException as e:
-            payment.gateway_response = {"error": str(e)}
-            payment.save()
+        if payment.provider != Payment.Provider.KHALTI:
+            return Response({"detail": "Unknown transaction."}, status=404)
+        if payment.status != Payment.Status.INITIATED:
             return _redirect(payment)
-        payment.gateway_response = result
-        if result.get("status") == "Completed":
-            complete_payment(payment)
-        else:
-            payment.status = Payment.Status.FAILED
-        payment.save()
+        try:
+            process_khalti_callback.delay(str(payment.pk), pidx)
+        except BrokerOperationalError:
+            logger.exception("Could not queue Khalti verification for payment %s", payment.pk)
+            return Response(
+                {"detail": "Payment verification is temporarily unavailable."},
+                status=503,
+            )
         return _redirect(payment)
 
 

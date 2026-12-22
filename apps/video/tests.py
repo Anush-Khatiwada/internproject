@@ -10,7 +10,9 @@ from apps.accounts.models import User
 from apps.booking.models import Booking
 from apps.professionals.models import Professional
 
+from .models import VideoEvent, VideoRoom
 from .services import VideoProvisioningError
+from .tasks import process_zoom_event
 from .views import VideoRoomView
 
 
@@ -84,3 +86,46 @@ class VideoRoomEndpointTests(APITestCase):
             response["Access-Control-Allow-Origin"],
             "http://localhost:5173",
         )
+
+    def test_meeting_ended_event_completes_booking_in_background_task(self):
+        room = VideoRoom.objects.create(
+            booking=self.booking,
+            zoom_meeting_id=123456,
+        )
+        event = VideoEvent.objects.create(
+            room=room,
+            event_type="meeting.ended",
+            payload={"event": "meeting.ended"},
+        )
+
+        process_zoom_event.apply(args=(event.pk,), throw=True)
+
+        room.refresh_from_db()
+        self.booking.refresh_from_db()
+        self.assertEqual(room.status, VideoRoom.Status.ENDED)
+        self.assertEqual(self.booking.status, Booking.Status.COMPLETED)
+
+    def test_verified_webhook_queues_event_processing(self):
+        room = VideoRoom.objects.create(
+            booking=self.booking,
+            zoom_meeting_id=123456,
+        )
+        payload = {
+            "event": "meeting.ended",
+            "payload": {"object": {"id": room.zoom_meeting_id}},
+        }
+
+        with (
+            patch("apps.video.views.verify_webhook_signature", return_value=True),
+            patch("apps.video.views.process_zoom_event.delay") as enqueue,
+        ):
+            response = self.client.post(
+                "/api/video/webhooks/zoom/",
+                payload,
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        enqueue.assert_called_once()
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)

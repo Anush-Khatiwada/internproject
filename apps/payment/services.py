@@ -32,12 +32,24 @@ def build_esewa_payload(payment, success_url: str, failure_url: str) -> dict:
     }
 
 
-def verify_esewa(data: dict) -> tuple[bool, dict]:
-    """1) Check the redirect signature. 2) Confirm with eSewa's status API."""
-    fields = data.get("signed_field_names", "").split(",")
+def esewa_signature_is_valid(data: dict) -> bool:
+    signed_field_names = data.get("signed_field_names")
+    signature = data.get("signature")
+    if not isinstance(signed_field_names, str) or not isinstance(signature, str):
+        return False
+    fields = signed_field_names.split(",")
+    if not fields or any(not field for field in fields):
+        return False
     message = ",".join(f"{f}={data.get(f, '')}" for f in fields)
     digest = hmac.new(settings.ESEWA_SECRET_KEY.encode(), message.encode(), hashlib.sha256).digest()
-    if not hmac.compare_digest(base64.b64encode(digest).decode(), data.get("signature", "")):
+    return hmac.compare_digest(
+        base64.b64encode(digest).decode(), signature
+    )
+
+
+def verify_esewa(data: dict) -> tuple[bool, dict]:
+    """Check the redirect signature and confirm the transaction with eSewa."""
+    if not esewa_signature_is_valid(data):
         return False, {"error": "signature mismatch"}
     resp = requests.get(
         settings.ESEWA_STATUS_URL,
@@ -48,6 +60,7 @@ def verify_esewa(data: dict) -> tuple[bool, dict]:
         },
         timeout=15,
     )
+    resp.raise_for_status()
     result = resp.json()
     return result.get("transaction_status") == "COMPLETE", result
 
@@ -89,5 +102,7 @@ def khalti_lookup(pidx: str) -> dict:
 # ---------- shared ----------
 def complete_payment(payment):
     payment.status = payment.Status.COMPLETED
-    payment.paid_at = __import__("django.utils.timezone", fromlist=["now"]).now()
+    from django.utils import timezone
+
+    payment.paid_at = timezone.now()
     confirm_booking(payment.booking)

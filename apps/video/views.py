@@ -2,7 +2,7 @@ import json
 import logging
 
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
+from kombu.exceptions import OperationalError as BrokerOperationalError
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -12,6 +12,7 @@ from apps.booking.models import Booking
 
 from .models import VideoEvent, VideoRoom
 from .services import VideoProvisioningError, end_room, join_payload
+from .tasks import process_zoom_event
 from .zoom_client import encrypted_token_for_validation, verify_webhook_signature
 
 logger = logging.getLogger(__name__)
@@ -70,10 +71,16 @@ class ZoomWebhookView(APIView):
             event = json.loads(raw_body)
         except ValueError:
             return Response({"detail": "invalid json"}, status=400)
+        if not isinstance(event, dict):
+            return Response({"detail": "invalid json"}, status=400)
+
+        payload = event.get("payload", {})
+        if not isinstance(payload, dict):
+            return Response({"detail": "invalid event payload"}, status=400)
 
         if event.get("event") == "endpoint.url_validation":
             # Sent once by Zoom when you save the endpoint URL in the Marketplace.
-            plain = event.get("payload", {}).get("plainToken", "")
+            plain = payload.get("plainToken", "")
             return Response({"plainToken": plain,
                             "encryptedToken": encrypted_token_for_validation(plain)})
 
@@ -82,28 +89,24 @@ class ZoomWebhookView(APIView):
             return Response({"detail": "invalid signature"}, status=401)
 
         event_name = event.get("event", "")
-        obj = event.get("payload", {}).get("object", {})
+        obj = payload.get("object", {})
+        if not isinstance(obj, dict):
+            return Response({"detail": "invalid event object"}, status=400)
         room = self._find_room(obj)
         if room is None:
             return Response({"ok": True})  # unknown meeting / duplicate delivery
 
-        VideoEvent.objects.create(room=room, event_type=event_name, payload=event)
-
-        if event_name == "meeting.started" and room.started_at is None:
-            room.started_at = timezone.now()
-            room.status = VideoRoom.Status.ACTIVE
-            room.save(update_fields=["started_at", "status"])
-        elif event_name == "meeting.ended":
-            room.ended_at = room.ended_at or timezone.now()
-            room.status = VideoRoom.Status.ENDED
-            room.save(update_fields=["ended_at", "status"])
-            if room.booking.status in (Booking.Status.CONFIRMED,
-                                       Booking.Status.IN_PROGRESS):
-                room.booking.status = Booking.Status.COMPLETED
-                room.booking.save(update_fields=["status", "updated_at"])
-        elif event_name == "recording.completed":
-            # auto_recording is disabled — this is an incident, investigate.
-            logger.error("Recording detected on meeting %s", room.zoom_meeting_id)
+        video_event = VideoEvent.objects.create(
+            room=room, event_type=event_name, payload=event
+        )
+        try:
+            process_zoom_event.delay(video_event.pk)
+        except BrokerOperationalError:
+            logger.exception("Could not queue Zoom event %s", event_name)
+            return Response(
+                {"detail": "Webhook processing is temporarily unavailable."},
+                status=503,
+            )
 
         return Response({"ok": True})
 

@@ -2,8 +2,10 @@ from django.test import TestCase
 
 # Create your tests here.
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
+from rest_framework.test import APITestCase
 
 
 class UserAdminTests(TestCase):
@@ -30,3 +32,28 @@ class UserAdminTests(TestCase):
         self.assertEqual(response.status_code, 302)
         created_user = get_user_model().objects.get(email="new-user@example.com")
         self.assertTrue(created_user.check_password("Strong-test-pass-123!"))
+
+
+class AuthenticationThrottleTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_login_is_throttled_after_five_attempts_per_minute(self):
+        responses = [
+            self.client.post(
+                "/api/auth/token/",
+                {"email": "unknown@example.com", "password": "incorrect"},
+                format="json",
+            )
+            for _ in range(6)
+        ]
+
+        self.assertEqual(responses[-1].status_code, 429)
+
+    def test_registration_is_throttled_after_five_attempts_per_hour(self):
+        responses = [
+            self.client.post("/api/auth/register/", {}, format="json")
+            for _ in range(6)
+        ]
+
+        self.assertEqual(responses[-1].status_code, 429)

@@ -1,6 +1,8 @@
 from rest_framework import generics, viewsets
 from rest_framework.permissions import AllowAny
 
+from apps.core.throttles import TalkRequestRateThrottle
+
 from .models import Exercise, ExerciseCompletion, SupportTopic, TalkRequest
 from .serializers import (ExerciseCompletionSerializer, ExerciseSerializer,
                           SupportTopicSerializer, TalkRequestSerializer)
@@ -22,6 +24,11 @@ class ExerciseViewSet(viewsets.ReadOnlyModelViewSet):
 
 class TalkRequestListCreate(generics.ListCreateAPIView):
     serializer_class = TalkRequestSerializer
+
+    def get_throttles(self):
+        if self.request.method == "POST":
+            return [TalkRequestRateThrottle()]
+        return super().get_throttles()
 
     def get_queryset(self):
         return TalkRequest.objects.filter(user=self.request.user)

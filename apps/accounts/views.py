@@ -4,7 +4,9 @@ from rest_framework import generics
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from apps.core.throttles import LoginRateThrottle, RegistrationRateThrottle, TokenRefreshRateThrottle
 from .models import OnboardingResponse, User
 from .onboarding_questions import ONBOARDING_QUESTIONS
 from .serializers import OnboardingSerializer, RegisterSerializer, UserSerializer
@@ -24,6 +26,15 @@ class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
+    throttle_classes = [RegistrationRateThrottle]
+
+
+class LoginView(TokenObtainPairView):
+    throttle_classes = [LoginRateThrottle]
+
+
+class RefreshTokenView(TokenRefreshView):
+    throttle_classes = [TokenRefreshRateThrottle]
 
 
 class MeView(generics.RetrieveUpdateAPIView):

@@ -1,6 +1,8 @@
 from datetime import datetime, time, timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
+from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -9,6 +11,7 @@ from apps.professionals.models import Availability, Professional
 from apps.professionals.services import KTM
 
 from .models import Booking
+from .tasks import send_booking_confirmation_email
 
 
 class CreateBookingIntegerProfessionalIdTests(APITestCase):
@@ -50,3 +53,43 @@ class CreateBookingIntegerProfessionalIdTests(APITestCase):
         self.assertEqual(response.status_code, 201, response.data)
         booking = Booking.objects.get(pk=response.data["id"])
         self.assertEqual(booking.professional_id, professional.pk)
+
+
+class BookingConfirmationEmailTaskTests(TestCase):
+    def test_confirmation_email_is_sent_once(self):
+        user = User.objects.create_user(
+            email="client@example.com",
+            password="test-pass",
+        )
+        professional_user = User.objects.create_user(
+            email="professional@example.com",
+            password="test-pass",
+        )
+        professional = Professional.objects.create(
+            user=professional_user,
+            display_name="Test Professional",
+            headline={"en": "Counsellor"},
+            bio={"en": "Test profile"},
+        )
+        booking = Booking.objects.create(
+            user=user,
+            professional=professional,
+            start=timezone.now() + timedelta(days=1),
+            end=timezone.now() + timedelta(days=1, minutes=50),
+            amount=Decimal("1000.00"),
+            status=Booking.Status.CONFIRMED,
+        )
+
+        with patch("apps.booking.tasks.send_mail", return_value=1) as send_mail:
+            send_booking_confirmation_email.apply(
+                args=(str(booking.pk),),
+                throw=True,
+            )
+            send_booking_confirmation_email.apply(
+                args=(str(booking.pk),),
+                throw=True,
+            )
+
+        booking.refresh_from_db()
+        self.assertIsNotNone(booking.confirmation_email_sent_at)
+        send_mail.assert_called_once()
