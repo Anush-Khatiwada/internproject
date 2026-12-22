@@ -1,15 +1,51 @@
-from datetime import datetime
-
 from django.contrib import admin
 
-from .models import Professional
+from .models import Availability, Professional, Speciality
 
 
+class AvailabilityInline(admin.TabularInline):
+    model = Availability
+    extra = 0
+
+
+@admin.register(Speciality)
+class SpecialityAdmin(admin.ModelAdmin):
+    list_display = ("slug", "name")
+    search_fields = ("slug",)
+    ordering = ("slug",)
+
+
+@admin.register(Professional)
 class ProfessionalAdmin(admin.ModelAdmin):
-    Professional.verification_status = "verified"
-    Professional.verified_at = datetime.now()
+    list_display = (
+        "display_name", "user", "verification_status", "is_accepting_clients",
+        "session_rate", "years_experience", "created_at",
+    )
+    list_filter = ("verification_status", "is_accepting_clients", "offers_free_intro")
+    search_fields = ("display_name", "user__email", "license_number")
+    autocomplete_fields = ("user",)
+    filter_horizontal = ("specialities",)
+    inlines = (AvailabilityInline,)
+    readonly_fields = ("created_at",)
+    fieldsets = (
+        ("Profile", {"fields": ("user", "display_name", "photo", "headline", "bio")}),
+        ("Professional details", {
+            "fields": (
+                "specialities", "languages", "years_experience", "session_rate",
+                "offers_free_intro", "session_types", "license_number", "documents",
+            ),
+        }),
+        ("Verification and availability", {
+            "fields": (
+                "verification_status", "verified_at", "is_accepting_clients", "created_at",
+            ),
+        }),
+    )
 
 
-admin.site.register(Professional, ProfessionalAdmin)
-
-
+@admin.register(Availability)
+class AvailabilityAdmin(admin.ModelAdmin):
+    list_display = ("professional", "day_of_week", "start_time", "end_time")
+    list_filter = ("day_of_week",)
+    search_fields = ("professional__display_name", "professional__user__email")
+    autocomplete_fields = ("professional",)
