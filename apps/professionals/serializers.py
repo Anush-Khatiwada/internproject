@@ -45,11 +45,15 @@ class ProfessionalApplySerializer(serializers.ModelSerializer):
         fields = ("display_name", "headline", "bio", "specialities", "languages",
                   "years_experience", "license_number", "session_rate", "session_types", "offers_free_intro")
 
+    def validate(self, attrs):
+        user = self.context["request"].user
+        if Professional.objects.filter(user=user).exists():
+            raise serializers.ValidationError("You already have a professional application.")
+        return attrs
+
     def create(self, validated_data):
         specialities = validated_data.pop("specialities")
         user = self.context["request"].user
         professional = Professional.objects.create(user=user, **validated_data)
         professional.specialities.set(specialities)
-        user.role = "professional"
-        user.save(update_fields=["role"])
         return professional

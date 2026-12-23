@@ -55,6 +55,47 @@ class CreateBookingIntegerProfessionalIdTests(APITestCase):
         self.assertEqual(booking.professional_id, professional.pk)
 
 
+class ExpiredBookingCompletionTests(APITestCase):
+    def test_listing_completes_expired_sessions_but_preserves_future_sessions(self):
+        user = User.objects.create_user(email="client@example.com", password="test-pass")
+        professional_user = User.objects.create_user(
+            email="professional@example.com",
+            password="test-pass",
+        )
+        professional = Professional.objects.create(
+            user=professional_user,
+            display_name="Test Professional",
+            headline={"en": "Counsellor"},
+            bio={"en": "Test profile"},
+        )
+        now = timezone.now()
+        expired = Booking.objects.create(
+            user=user,
+            professional=professional,
+            start=now - timedelta(hours=2),
+            end=now - timedelta(hours=1),
+            amount=Decimal("1000.00"),
+            status=Booking.Status.CONFIRMED,
+        )
+        future = Booking.objects.create(
+            user=user,
+            professional=professional,
+            start=now + timedelta(hours=1),
+            end=now + timedelta(hours=2),
+            amount=Decimal("1000.00"),
+            status=Booking.Status.CONFIRMED,
+        )
+        self.client.force_authenticate(user=user)
+
+        response = self.client.get("/api/bookings/")
+
+        self.assertEqual(response.status_code, 200)
+        expired.refresh_from_db()
+        future.refresh_from_db()
+        self.assertEqual(expired.status, Booking.Status.COMPLETED)
+        self.assertEqual(future.status, Booking.Status.CONFIRMED)
+
+
 class BookingConfirmationEmailTaskTests(TestCase):
     def test_confirmation_email_is_sent_once(self):
         user = User.objects.create_user(

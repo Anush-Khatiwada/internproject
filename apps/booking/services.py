@@ -1,4 +1,14 @@
-from .models import CounsellingSession,Booking
+from django.utils import timezone
+
+from .models import Booking, CounsellingSession
+
+
+def complete_expired_bookings(bookings):
+    now = timezone.now()
+    return bookings.filter(
+        end__lte=now,
+        status__in=(Booking.Status.CONFIRMED, Booking.Status.IN_PROGRESS),
+    ).update(status=Booking.Status.COMPLETED, updated_at=now)
 
 
 def confirm_booking(booking):

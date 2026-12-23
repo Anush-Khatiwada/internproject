@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.booking.models import Booking
+from apps.booking.services import complete_expired_bookings
 
 from .models import VideoEvent, VideoRoom
 from .services import VideoProvisioningError, end_room, join_payload
@@ -31,6 +32,8 @@ class VideoRoomView(APIView):
 
     def get(self, request, booking_id):
         booking = _participant_booking(request, booking_id)
+        complete_expired_bookings(Booking.objects.filter(pk=booking.pk))
+        booking.refresh_from_db(fields=["status"])
         if booking.status not in (Booking.Status.CONFIRMED, Booking.Status.IN_PROGRESS):
             return Response({"detail": "Booking is not confirmed."}, status=409)
         try:

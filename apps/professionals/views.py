@@ -49,3 +49,9 @@ class ProfessionalSlotsView(APIView):
 class ProfessionalApplyView(generics.CreateAPIView):
     """Professionals apply; admin verifies in Django admin (verification_status → verified)."""
     serializer_class = ProfessionalApplySerializer
+
+    def get(self, request, *args, **kwargs):
+        application = Professional.objects.filter(user=request.user).only("verification_status").first()
+        return Response({
+            "verification_status": application.verification_status if application else None,
+        })

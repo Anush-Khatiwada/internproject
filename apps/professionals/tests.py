@@ -1,10 +1,13 @@
 from datetime import time, timedelta
 
+from django.contrib import admin
+from django.test import RequestFactory
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import User
 
+from .admin import ProfessionalAdmin
 from .models import Availability, Professional, Speciality
 
 
@@ -77,4 +80,48 @@ class ProfessionalApplyTests(APITestCase):
             [self.speciality],
         )
         self.user.refresh_from_db()
+        self.assertEqual(self.user.role, User.Role.USER)
+        self.assertEqual(professional.verification_status, Professional.Verification.PENDING)
+
+        status_response = self.client.get("/api/professionals/apply/")
+        self.assertEqual(status_response.data["verification_status"], Professional.Verification.PENDING)
+
+        duplicate_response = self.client.post(
+            "/api/professionals/apply/",
+            {
+                "display_name": "Duplicate Application",
+                "headline": {"en": "Counsellor"},
+                "bio": {"en": "Duplicate"},
+                "specialities": [],
+                "languages": ["en"],
+                "years_experience": 1,
+                "license_number": "TEST-456",
+                "session_rate": "1500.00",
+                "session_types": ["video"],
+                "offers_free_intro": False,
+            },
+            format="json",
+        )
+        self.assertEqual(duplicate_response.status_code, 400)
+
+    def test_admin_approval_promotes_user_and_rejection_demotes_them(self):
+        professional = Professional.objects.create(
+            user=self.user,
+            display_name="Test Counsellor",
+            headline={"en": "Counsellor"},
+            bio={"en": "Test profile"},
+        )
+        model_admin = ProfessionalAdmin(Professional, admin.site)
+        request = RequestFactory().post("/admin/apps/professionals/professional/")
+
+        professional.verification_status = Professional.Verification.VERIFIED
+        model_admin.save_model(request, professional, None, change=True)
+        self.user.refresh_from_db()
         self.assertEqual(self.user.role, User.Role.PROFESSIONAL)
+        self.assertIsNotNone(professional.verified_at)
+
+        professional.verification_status = Professional.Verification.REJECTED
+        model_admin.save_model(request, professional, None, change=True)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.role, User.Role.USER)
+        self.assertIsNone(professional.verified_at)

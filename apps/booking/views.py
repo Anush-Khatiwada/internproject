@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from apps.professionals.models import Professional
 
+from .services import complete_expired_bookings
 from .models import Booking
 from .serializers import BookingSerializer, CounsellingSessionSerializer, CreateBookingSerializer
 
@@ -17,8 +18,9 @@ class MyBookingsView(generics.ListAPIView):
     serializer_class = BookingSerializer
 
     def get_queryset(self):
-        return (Booking.objects.filter(user=self.request.user)
-                .select_related("professional").order_by("-start"))
+        bookings = Booking.objects.filter(user=self.request.user)
+        complete_expired_bookings(bookings)
+        return bookings.select_related("professional").order_by("-start")
 
 
 class ProfessionalBookingsView(generics.ListAPIView):
@@ -26,7 +28,9 @@ class ProfessionalBookingsView(generics.ListAPIView):
 
     def get_queryset(self):
         professional = get_object_or_404(Professional, user=self.request.user)
-        return Booking.objects.filter(professional=professional).order_by("-start")
+        bookings = Booking.objects.filter(professional=professional)
+        complete_expired_bookings(bookings)
+        return bookings.order_by("-start")
 
 
 class BookingCreateView(generics.CreateAPIView):
@@ -62,6 +66,8 @@ class CounsellingSessionView(APIView):
         booking = get_object_or_404(Booking.objects.select_related("professional__user"), pk=booking_id)
         if request.user not in (booking.user, booking.professional.user):
             raise PermissionDenied()
+        complete_expired_bookings(Booking.objects.filter(pk=booking.pk))
+        booking.refresh_from_db(fields=["status"])
         return booking
 
     def get(self, request, booking_id):

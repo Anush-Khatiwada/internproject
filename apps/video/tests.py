@@ -57,6 +57,17 @@ class VideoRoomEndpointTests(APITestCase):
             {"detail": "Video session is temporarily unavailable. Please try again."},
         )
 
+    def test_expired_video_booking_is_completed_and_cannot_be_joined(self):
+        self.booking.start = timezone.now() - timedelta(hours=1)
+        self.booking.end = timezone.now() - timedelta(minutes=1)
+        self.booking.save(update_fields=["start", "end"])
+
+        response = self.client.get(f"/api/video/rooms/{self.booking.pk}/")
+
+        self.assertEqual(response.status_code, 409)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.COMPLETED)
+
     def test_legacy_counselling_endpoint_rejects_unpaid_booking(self):
         self.booking.status = Booking.Status.PENDING_PAYMENT
         self.booking.save(update_fields=["status"])

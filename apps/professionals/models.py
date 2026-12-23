@@ -16,9 +16,9 @@ class Speciality(models.Model):
 
 class Professional(models.Model):
     class Verification(models.TextChoices):
-        PENDING = "pending", ""
-        VERIFIED = "verified", ""
-        REJECTED = "rejected", ""
+        PENDING = "pending", "Pending"
+        VERIFIED = "verified", "Verified"
+        REJECTED = "rejected", "Rejected"
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
                                 related_name="professional_profile")
