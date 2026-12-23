@@ -1,16 +1,21 @@
 from django.db import models
 
-# Create your models here.
-from cryptography.fernet import Fernet
 from django.conf import settings
-
+from django.core.exceptions import ImproperlyConfigured
+from cryptography.fernet import Fernet, InvalidToken
 
 
 class EncryptedTextField(models.TextField):
     """Transparently encrypts content at rest using Fernet (key from settings)."""
 
     def _fernet(self):
-        return Fernet(str(settings.FIELD_ENCRYPTION_KEY).encode())
+        key = settings.FIELD_ENCRYPTION_KEY
+        if not key:
+            raise ImproperlyConfigured("Set FIELD_ENCRYPTION_KEY before using journal entries.")
+        try:
+            return Fernet(key.encode())
+        except ValueError as exc:
+            raise ImproperlyConfigured("FIELD_ENCRYPTION_KEY must be a valid Fernet key.") from exc
 
     def get_prep_value(self, value):
         if value in (None, ""):
@@ -22,7 +27,9 @@ class EncryptedTextField(models.TextField):
             return value
         try:
             return self._fernet().decrypt(value.encode()).decode()
-        except Exception:
+        except InvalidToken:
+            if value.startswith("gAAAA"):
+                raise
             return value  # e.g. pre-encryption rows
 
 

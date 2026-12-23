@@ -80,7 +80,8 @@ class BookingConfirmationEmailTaskTests(TestCase):
             status=Booking.Status.CONFIRMED,
         )
 
-        with patch("apps.booking.tasks.send_mail", return_value=1) as send_mail:
+        with patch("apps.booking.tasks.mailers") as mailers:
+            mailers.__getitem__.return_value.send_messages.return_value = 1
             send_booking_confirmation_email.apply(
                 args=(str(booking.pk),),
                 throw=True,
@@ -92,4 +93,5 @@ class BookingConfirmationEmailTaskTests(TestCase):
 
         booking.refresh_from_db()
         self.assertIsNotNone(booking.confirmation_email_sent_at)
-        send_mail.assert_called_once()
+        mailers.__getitem__.assert_called_once_with("default")
+        mailers.__getitem__.return_value.send_messages.assert_called_once()

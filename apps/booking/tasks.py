@@ -1,6 +1,6 @@
 from celery import shared_task
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage, mailers
 from django.db import transaction
 from django.utils import timezone
 
@@ -22,16 +22,16 @@ def send_booking_confirmation_email(booking_id):
         if booking.confirmation_email_sent_at:
             return
 
-        sent = send_mail(
+        message = EmailMessage(
             subject="Your appointment is confirmed",
-            message=(
+            body=(
                 "Your appointment has been confirmed. "
                 "Sign in to Manko Sathi to view the appointment details."
             ),
             from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[booking.user.email],
-            fail_silently=False,
+            to=[booking.user.email],
         )
+        sent = mailers["default"].send_messages([message])
         if sent != 1:
             raise RuntimeError("The booking confirmation email was not accepted.")
 

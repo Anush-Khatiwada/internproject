@@ -1,0 +1,169 @@
+erDiagram
+    %% ============================
+    %% 1. USER & AUTHENTICATION
+    %% ============================
+    USER {
+        UUID id PK
+        string email UK
+        string phone
+        string role "user, professional, admin"
+        string preferred_language
+        boolean is_onboarded
+    }
+    ONBOARDING_RESPONSE {
+        UUID id PK
+        UUID user_id FK
+        string primary_need
+        string relationship_status
+        json concerns
+        string budget
+    }
+
+    %% ============================
+    %% 2. PROFESSIONALS
+    %% ============================
+    PROFESSIONAL {
+        UUID id PK
+        UUID user_id FK
+        string display_name
+        string headline
+        string bio
+        decimal session_rate
+        string verification_status
+        boolean is_accepting_clients
+    }
+    SPECIALITY {
+        string slug PK
+        string name
+    }
+    AVAILABILITY {
+        UUID id PK
+        UUID professional_id FK
+        int day_of_week
+        time start_time
+        time end_time
+    }
+
+    %% ============================
+    %% 3. BOOKINGS & SESSIONS
+    %% ============================
+    BOOKING {
+        UUID id PK
+        UUID user_id FK
+        UUID professional_id FK
+        datetime start
+        datetime end
+        string session_type "video, audio, chat"
+        string status "pending, confirmed, completed, etc."
+        decimal amount
+    }
+    COUNSELLING_SESSION {
+        UUID id PK
+        UUID booking_id FK
+        string meeting_url
+        datetime started_at
+        datetime ended_at
+    }
+    VIDEO_ROOM {
+        UUID id PK
+        UUID booking_id FK
+        bigint zoom_meeting_id
+        string status
+        json provider_meta
+    }
+    VIDEO_EVENT {
+        UUID id PK
+        UUID room_id FK
+        string event_type
+        json payload
+    }
+
+    %% ============================
+    %% 4. PAYMENTS
+    %% ============================
+    PAYMENT {
+        UUID id PK
+        UUID user_id FK
+        UUID booking_id FK
+        string provider "esewa, khalti"
+        decimal amount
+        string currency
+        string status
+        string transaction_uuid
+    }
+
+    %% ============================
+    %% 5. CONTENT & SELF-HELP
+    %% ============================
+    SUPPORT_TOPIC {
+        UUID id PK
+        string section
+        string title
+        string body
+        int order
+    }
+    TALK_REQUEST {
+        UUID id PK
+        UUID user_id FK
+        UUID matched_professional_id FK
+        string message
+        string status
+    }
+    EXERCISE {
+        UUID id PK
+        string category
+        string title
+        string description
+        int duration_minutes
+    }
+    EXERCISE_COMPLETION {
+        UUID id PK
+        UUID user_id FK
+        UUID exercise_id FK
+        string notes
+    }
+
+    %% ============================
+    %% 6. JOURNAL & CRISIS
+    %% ============================
+    JOURNAL_ENTRY {
+        UUID id PK
+        UUID user_id FK
+        string title
+        string content "Encrypted"
+        string mood
+        datetime created_at
+    }
+    CRISIS_RESOURCE {
+        UUID id PK
+        string name
+        string phone
+        string region
+        int priority
+        boolean is_active
+    }
+
+    %% ============================
+    %% RELATIONSHIPS
+    %% ============================
+    USER ||--o| ONBOARDING_RESPONSE : "completes"
+    USER ||--o| PROFESSIONAL : "can be"
+    PROFESSIONAL }o--o{ SPECIALITY : "has many"
+    PROFESSIONAL ||--o{ AVAILABILITY : "defines"
+
+    USER ||--o{ BOOKING : "makes"
+    PROFESSIONAL ||--o{ BOOKING : "receives"
+    BOOKING ||--o| COUNSELLING_SESSION : "has"
+    BOOKING ||--o| VIDEO_ROOM : "uses"
+    VIDEO_ROOM ||--o{ VIDEO_EVENT : "generates audit logs"
+
+    USER ||--o{ PAYMENT : "makes"
+    BOOKING ||--o{ PAYMENT : "is paid by"
+
+    USER ||--o{ TALK_REQUEST : "submits"
+    PROFESSIONAL ||--o{ TALK_REQUEST : "is matched to"
+
+    USER ||--o{ EXERCISE_COMPLETION : "completes"
+    EXERCISE ||--o{ EXERCISE_COMPLETION : "is completed in"
+
+    USER ||--o{ JOURNAL_ENTRY : "writes"

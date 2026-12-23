@@ -46,8 +46,10 @@ class ProfessionalApplySerializer(serializers.ModelSerializer):
                   "years_experience", "license_number", "session_rate", "session_types", "offers_free_intro")
 
     def create(self, validated_data):
+        specialities = validated_data.pop("specialities")
         user = self.context["request"].user
         professional = Professional.objects.create(user=user, **validated_data)
+        professional.specialities.set(specialities)
         user.role = "professional"
         user.save(update_fields=["role"])
         return professional
