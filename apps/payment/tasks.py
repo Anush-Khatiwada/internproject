@@ -8,7 +8,20 @@ from kombu.exceptions import OperationalError as BrokerOperationalError
 from apps.booking.tasks import send_booking_confirmation_email
 
 from .models import Payment
-from .services import complete_payment, khalti_lookup, verify_esewa
+from .services import (
+    complete_payment,
+    esewa_check_status,
+    esewa_transaction_is_open,
+    khalti_lookup,
+    khalti_transaction_is_open,
+    verify_esewa,
+)
+
+# How long a PENDING payment stays open before we give up checking.
+# eSewa/Khalti resolve pending transactions within minutes; 30 checks at 60s
+# ≈ 30 minutes is generous headroom for slow wallets.
+PENDING_RECHECK_INTERVAL_SECONDS = 60
+PENDING_RECHECK_MAX_ATTEMPTS = 30
 
 
 class PaymentVerificationTask(Task):
@@ -43,16 +56,32 @@ def process_esewa_callback(payment_id, callback_data):
         return
 
     verified, gateway_response = verify_esewa(callback_data)
+    # eSewa formats amounts with thousands separators (docs show "1,000.0"),
+    # so strip commas before the Decimal comparison.
     try:
         amount_matches = (
-            Decimal(callback_data.get("total_amount", "0")) == payment.amount
+            Decimal(str(callback_data.get("total_amount", "0")).replace(",", ""))
+            == payment.amount
         )
     except (InvalidOperation, TypeError, ValueError):
         amount_matches = False
 
+    if verified and amount_matches:
+        _finalize_payment(
+            payment_id,
+            True,
+            {"callback": callback_data, "status_api": gateway_response},
+        )
+        return
+    if esewa_transaction_is_open(gateway_response):
+        # The gateway has not reached a verdict yet (e.g. PENDING right after
+        # the redirect). Keep the payment open and poll the status API instead
+        # of marking a possibly-successful payment as failed.
+        _schedule_pending_recheck(str(payment.pk))
+        return
     _finalize_payment(
         payment_id,
-        verified and amount_matches,
+        False,
         {"callback": callback_data, "status_api": gateway_response},
     )
 
@@ -72,11 +101,58 @@ def process_khalti_callback(payment_id, pidx):
         return
 
     gateway_response = khalti_lookup(pidx)
-    _finalize_payment(
-        payment_id,
-        gateway_response.get("status") == "Completed",
-        gateway_response,
+    if gateway_response.get("status") == "Completed":
+        _finalize_payment(payment_id, True, gateway_response)
+        return
+    if khalti_transaction_is_open(gateway_response):
+        _schedule_pending_recheck(str(payment.pk))
+        return
+    _finalize_payment(payment_id, False, gateway_response)
+
+
+def _schedule_pending_recheck(payment_id, attempt=0):
+    recheck_pending_payment.apply_async(
+        (str(payment_id), attempt),
+        countdown=PENDING_RECHECK_INTERVAL_SECONDS,
     )
+
+
+@shared_task(
+    autoretry_for=(requests.RequestException, BrokerOperationalError),
+    retry_backoff=True,
+    retry_kwargs={"max_retries": 5},
+)
+def recheck_pending_payment(payment_id, attempt=0):
+    """Poll the gateway for a payment that was left open (PENDING).
+
+    Deliberately NOT based on PaymentVerificationTask: a network outage while
+    re-checking is not proof that the payment failed, so on exhausted retries
+    the payment is left open rather than marked failed.
+    """
+    payment = Payment.objects.get(pk=payment_id)
+    if payment.status != Payment.Status.INITIATED:
+        return
+
+    if payment.provider == Payment.Provider.ESEWA:
+        result = esewa_check_status(payment)
+        complete = result.get("transaction_status") == "COMPLETE"
+        still_open = esewa_transaction_is_open(result)
+    else:
+        result = khalti_lookup(payment.gateway_ref)
+        complete = result.get("status") == "Completed"
+        still_open = khalti_transaction_is_open(result)
+
+    if complete:
+        _finalize_payment(payment_id, True, {"status_api": result})
+        return
+    if still_open and attempt + 1 < PENDING_RECHECK_MAX_ATTEMPTS:
+        _schedule_pending_recheck(payment_id, attempt + 1)
+        return
+
+    response = dict(result)
+    if still_open:
+        response["error"] = "Still pending after repeated gateway status checks."
+    _finalize_payment(payment_id, False, {"status_api": response})
 
 
 def _finalize_payment(payment_id, verified, gateway_response):

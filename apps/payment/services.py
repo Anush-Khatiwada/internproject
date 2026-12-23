@@ -65,6 +65,44 @@ def verify_esewa(data: dict) -> tuple[bool, dict]:
     return result.get("transaction_status") == "COMPLETE", result
 
 
+def esewa_check_status(payment) -> dict:
+    """Ask eSewa's status API about a payment (used to re-check PENDING ones).
+    The lookup is keyed on our own amount + uuid, so a COMPLETE answer is
+    authoritative for this payment."""
+    resp = requests.get(
+        settings.ESEWA_STATUS_URL,
+        params={
+            "product_code": settings.ESEWA_PRODUCT_CODE,
+            "total_amount": f"{payment.amount:.2f}",
+            "transaction_uuid": str(payment.transaction_uuid),
+        },
+        timeout=15,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+# Gateway status values that are NOT final verdicts. eSewa reports PENDING for
+# a short while after the redirect; Khalti lookup can briefly return Pending.
+# Such payments must stay open (INITIATED) and be re-checked, never failed.
+ESEWA_OPEN_STATUSES = {"PENDING", "INITIATED", "NOT_FOUND"}
+KHALTI_OPEN_STATUSES = {"Pending", "Not found"}
+
+
+def esewa_transaction_is_open(result: dict) -> bool:
+    """True when eSewa has not returned a final verdict for the transaction."""
+    if "transaction_status" not in result:
+        return False
+    return result["transaction_status"] in ESEWA_OPEN_STATUSES
+
+
+def khalti_transaction_is_open(result: dict) -> bool:
+    """True when Khalti has not returned a final verdict for the transaction."""
+    if "status" not in result:
+        return False
+    return result["status"] in KHALTI_OPEN_STATUSES
+
+
 # ---------- Khalti (ePayment API) ----------
 def _khalti_headers():
     return {"Authorization": f"Key {settings.KHALTI_SECRET_KEY}"}

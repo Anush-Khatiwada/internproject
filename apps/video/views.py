@@ -70,6 +70,14 @@ class ZoomWebhookView(APIView):
         timestamp = (request.headers.get("x-zm-request-timestamp")
                      or request.headers.get("x-zm-timestamp", ""))
 
+        # Verify the signature FIRST, before touching the payload — Zoom signs
+        # endpoint.url_validation requests too. Answering the handshake without
+        # verification would let a stranger make us HMAC arbitrary text
+        # (a signing oracle for our webhook secret).
+        if not verify_webhook_signature(raw_body, signature, timestamp):
+            logger.warning("Zoom webhook rejected: bad signature")
+            return Response({"detail": "invalid signature"}, status=401)
+
         try:
             event = json.loads(raw_body)
         except ValueError:
@@ -86,10 +94,6 @@ class ZoomWebhookView(APIView):
             plain = payload.get("plainToken", "")
             return Response({"plainToken": plain,
                             "encryptedToken": encrypted_token_for_validation(plain)})
-
-        if not verify_webhook_signature(raw_body, signature, timestamp):
-            logger.warning("Zoom webhook rejected: bad signature")
-            return Response({"detail": "invalid signature"}, status=401)
 
         event_name = event.get("event", "")
         obj = payload.get("object", {})
