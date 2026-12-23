@@ -14,7 +14,12 @@ from apps.booking.models import Booking
 from apps.professionals.models import Professional
 
 from .models import Payment
-from .tasks import process_esewa_callback, process_khalti_callback
+from .tasks import (
+    PENDING_RECHECK_MAX_ATTEMPTS,
+    process_esewa_callback,
+    process_khalti_callback,
+    recheck_pending_payment,
+)
 
 
 class PaymentVerificationTaskTests(TestCase):
@@ -103,6 +108,55 @@ class PaymentVerificationTaskTests(TestCase):
             {"detail": "Payment verification is temporarily unavailable."},
         )
 
+    def test_esewa_failure_callback_redirects_to_pending_status(self):
+        callback_data = {
+            "transaction_uuid": str(self.payment.transaction_uuid),
+            "total_amount": str(self.payment.amount),
+            "signed_field_names": "transaction_uuid,total_amount",
+            "signature": "test-signature",
+        }
+        encoded_data = base64.b64encode(
+            json.dumps(callback_data).encode()
+        ).decode()
+
+        with (
+            patch("apps.payment.views.esewa_signature_is_valid", return_value=True),
+            patch("apps.payment.views.process_esewa_callback.delay") as enqueue,
+        ):
+            response = self.client.get(
+                "/api/payments/esewa/failure/",
+                {"data": encoded_data},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("status=initiated", response["Location"])
+        self.assertNotIn("status=failed", response["Location"])
+        enqueue.assert_called_once_with(str(self.payment.pk), callback_data)
+
+    def test_invalid_esewa_failure_callback_does_not_claim_payment_failed(self):
+        callback_data = {
+            "transaction_uuid": str(self.payment.transaction_uuid),
+            "total_amount": str(self.payment.amount),
+            "signed_field_names": "transaction_uuid,total_amount",
+            "signature": "invalid",
+        }
+        encoded_data = base64.b64encode(
+            json.dumps(callback_data).encode()
+        ).decode()
+
+        with (
+            patch("apps.payment.views.esewa_signature_is_valid", return_value=False),
+            patch("apps.payment.views.process_esewa_callback.delay") as enqueue,
+        ):
+            response = self.client.get(
+                "/api/payments/esewa/failure/",
+                {"data": encoded_data},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/bookings", response["Location"])
+        enqueue.assert_not_called()
+
     def test_esewa_verification_completes_payment_and_queues_confirmation(self):
         with (
             patch(
@@ -125,11 +179,11 @@ class PaymentVerificationTaskTests(TestCase):
         self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)
         send_email.assert_called_once_with(str(self.booking.pk))
 
-    def test_retries_exhausted_marks_payment_failed(self):
+    def test_retries_exhausted_keeps_payment_open_and_schedules_reconciliation(self):
         with patch(
             "apps.payment.tasks.verify_esewa",
             side_effect=requests.Timeout("gateway timed out"),
-        ):
+        ), patch("apps.payment.tasks.recheck_pending_payment.apply_async") as recheck:
             process_esewa_callback.apply(
                 args=(str(self.payment.pk), {"total_amount": str(self.payment.amount)}),
                 retries=5,
@@ -137,11 +191,87 @@ class PaymentVerificationTaskTests(TestCase):
             )
 
         self.payment.refresh_from_db()
-        self.assertEqual(self.payment.status, Payment.Status.FAILED)
+        self.assertEqual(self.payment.status, Payment.Status.INITIATED)
         self.assertEqual(
             self.payment.gateway_response,
-            {"error": "Payment verification failed after retries."},
+            {
+                "error": "Payment verification failed after retries; gateway status is unknown.",
+                "verification_pending": True,
+            },
         )
+        recheck.assert_called_once()
+
+    def test_pending_esewa_callback_stays_open_and_schedules_recheck(self):
+        with (
+            patch(
+                "apps.payment.tasks.verify_esewa",
+                return_value=(False, {"transaction_status": "PENDING"}),
+            ),
+            patch("apps.payment.tasks._schedule_pending_recheck") as schedule,
+        ):
+            process_esewa_callback.apply(
+                args=(str(self.payment.pk), {"total_amount": str(self.payment.amount)}),
+                throw=True,
+            )
+
+        self.payment.refresh_from_db()
+        self.booking.refresh_from_db()
+        self.assertEqual(self.payment.status, Payment.Status.INITIATED)
+        self.assertEqual(self.booking.status, Booking.Status.PENDING_PAYMENT)
+        schedule.assert_called_once_with(str(self.payment.pk))
+
+    def test_maximum_pending_rechecks_do_not_fail_uncertain_payment(self):
+        with (
+            patch(
+                "apps.payment.tasks.esewa_check_status",
+                return_value={"transaction_status": "AMBIGUOUS"},
+            ),
+            patch("apps.payment.tasks._finalize_payment") as finalize,
+        ):
+            recheck_pending_payment.apply(
+                args=(str(self.payment.pk), PENDING_RECHECK_MAX_ATTEMPTS - 1),
+                throw=True,
+            )
+
+        self.payment.refresh_from_db()
+        self.assertEqual(self.payment.status, Payment.Status.INITIATED)
+        self.assertTrue(self.payment.gateway_response["verification_pending"])
+        finalize.assert_not_called()
+
+    def test_khalti_pending_callback_stays_open_and_schedules_recheck(self):
+        self.payment.provider = Payment.Provider.KHALTI
+        self.payment.gateway_ref = "khalti-pidx"
+        self.payment.save(update_fields=["provider", "gateway_ref"])
+
+        with (
+            patch(
+                "apps.payment.tasks.khalti_lookup",
+                return_value={"status": "Pending"},
+            ),
+            patch("apps.payment.tasks._schedule_pending_recheck") as schedule,
+        ):
+            process_khalti_callback.apply(
+                args=(str(self.payment.pk), "khalti-pidx"),
+                throw=True,
+            )
+
+        self.payment.refresh_from_db()
+        self.assertEqual(self.payment.status, Payment.Status.INITIATED)
+        schedule.assert_called_once_with(str(self.payment.pk))
+
+    def test_recheck_network_error_keeps_payment_open(self):
+        with patch(
+            "apps.payment.tasks.esewa_check_status",
+            side_effect=requests.Timeout("gateway timed out"),
+        ):
+            recheck_pending_payment.apply(
+                args=(str(self.payment.pk), 0),
+                retries=5,
+                throw=False,
+            )
+
+        self.payment.refresh_from_db()
+        self.assertEqual(self.payment.status, Payment.Status.INITIATED)
 
     def test_khalti_verification_completes_payment(self):
         self.payment.provider = Payment.Provider.KHALTI

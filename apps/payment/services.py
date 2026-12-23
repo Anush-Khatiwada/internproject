@@ -85,22 +85,24 @@ def esewa_check_status(payment) -> dict:
 # Gateway status values that are NOT final verdicts. eSewa reports PENDING for
 # a short while after the redirect; Khalti lookup can briefly return Pending.
 # Such payments must stay open (INITIATED) and be re-checked, never failed.
-ESEWA_OPEN_STATUSES = {"PENDING", "INITIATED", "NOT_FOUND"}
+ESEWA_OPEN_STATUSES = {"PENDING", "INITIATED", "NOT_FOUND", "AMBIGUOUS"}
 KHALTI_OPEN_STATUSES = {"Pending", "Not found"}
 
 
 def esewa_transaction_is_open(result: dict) -> bool:
     """True when eSewa has not returned a final verdict for the transaction."""
-    if "transaction_status" not in result:
-        return False
-    return result["transaction_status"] in ESEWA_OPEN_STATUSES
+    status = result.get("transaction_status")
+    if not isinstance(status, str) or not status.strip():
+        return True
+    return status.strip().upper() in ESEWA_OPEN_STATUSES
 
 
 def khalti_transaction_is_open(result: dict) -> bool:
     """True when Khalti has not returned a final verdict for the transaction."""
-    if "status" not in result:
-        return False
-    return result["status"] in KHALTI_OPEN_STATUSES
+    status = result.get("status")
+    if not isinstance(status, str) or not status.strip():
+        return True
+    return status.strip() in KHALTI_OPEN_STATUSES
 
 
 # ---------- Khalti (ePayment API) ----------

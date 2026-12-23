@@ -106,12 +106,6 @@ def seed(apps, schema_editor):
         )
 
 
-def unseed(apps, schema_editor):
-    CrisisResource = apps.get_model("crisis", "CrisisResource")
-    names = [row["name"] for row in SEED_RESOURCES]
-    CrisisResource.objects.filter(name__in=names).delete()
-
-
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -119,5 +113,6 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(seed, unseed),
+        # Keep rows on rollback: get_or_create may have matched operator-managed data.
+        migrations.RunPython(seed, migrations.RunPython.noop),
     ]

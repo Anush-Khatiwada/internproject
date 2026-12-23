@@ -129,41 +129,40 @@ class KhaltiCallbackView(APIView):
 class EsewaFailureCallbackView(APIView):
     """Browser redirect from eSewa when the transaction failed or was cancelled.
 
-    The user's browser always lands somewhere sane (the payment page), never on
-    a raw JSON error. The redirect itself is not trusted: verification still
-    runs against eSewa's status API, so if the money actually moved the payment
-    is completed even though eSewa sent the user to the failure URL.
+    A signed callback is verified against eSewa's status API. The user is
+    redirected with the current payment state rather than a presumed failure.
     """
     permission_classes = [AllowAny]
 
     def get(self, request):
-        payment = None
         try:
             data = json.loads(base64.b64decode(request.query_params.get("data", "")))
-            if isinstance(data, dict):
-                payment = Payment.objects.filter(
-                    transaction_uuid=data.get("transaction_uuid", ""),
-                    provider=Payment.Provider.ESEWA,
-                ).first()
-                if (
-                    payment
-                    and payment.status == Payment.Status.INITIATED
-                    and esewa_signature_is_valid(data)
-                ):
-                    try:
-                        process_esewa_callback.delay(str(payment.pk), data)
-                    except BrokerOperationalError:
-                        logger.exception(
-                            "Could not queue eSewa failure verification for payment %s",
-                            payment.pk,
-                        )
         except (binascii.Error, ValueError, TypeError):
-            pass
-        if payment is not None:
-            return HttpResponseRedirect(
-                f"{settings.FRONTEND_URL}/payments/{payment.id}?{urlencode({'status': 'failed'})}"
+            return HttpResponseRedirect(f"{settings.FRONTEND_URL}/bookings")
+        if not isinstance(data, dict):
+            return HttpResponseRedirect(f"{settings.FRONTEND_URL}/bookings")
+
+        payment = Payment.objects.filter(
+            transaction_uuid=data.get("transaction_uuid", ""),
+            provider=Payment.Provider.ESEWA,
+        ).first()
+        if payment is None or not esewa_signature_is_valid(data):
+            return HttpResponseRedirect(f"{settings.FRONTEND_URL}/bookings")
+        if payment.status != Payment.Status.INITIATED:
+            return _redirect(payment)
+
+        try:
+            process_esewa_callback.delay(str(payment.pk), data)
+        except BrokerOperationalError:
+            logger.exception(
+                "Could not queue eSewa failure verification for payment %s",
+                payment.pk,
             )
-        return HttpResponseRedirect(f"{settings.FRONTEND_URL}/bookings?payment=failed")
+            return Response(
+                {"detail": "Payment verification is temporarily unavailable."},
+                status=503,
+            )
+        return _redirect(payment)
 
 
 class PaymentStatusView(generics.RetrieveAPIView):

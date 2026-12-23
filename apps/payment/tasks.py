@@ -1,3 +1,4 @@
+import logging
 from decimal import Decimal, InvalidOperation
 
 import requests
@@ -17,9 +18,10 @@ from .services import (
     verify_esewa,
 )
 
-# How long a PENDING payment stays open before we give up checking.
-# eSewa/Khalti resolve pending transactions within minutes; 30 checks at 60s
-# ≈ 30 minutes is generous headroom for slow wallets.
+logger = logging.getLogger(__name__)
+
+# eSewa/Khalti usually resolve pending transactions within minutes; after
+# 30 checks, keep the payment open for manual reconciliation rather than fail it.
 PENDING_RECHECK_INTERVAL_SECONDS = 60
 PENDING_RECHECK_MAX_ATTEMPTS = 30
 
@@ -28,16 +30,32 @@ class PaymentVerificationTask(Task):
     abstract = True
 
     def on_failure(self, exc, task_id, args, kwargs, einfo):
-        if isinstance(exc, (requests.RequestException, ValueError)) and args:
+        if isinstance(
+            exc, (requests.RequestException, BrokerOperationalError, ValueError)
+        ) and args:
+            payment_id = str(args[0])
             Payment.objects.filter(
-                pk=args[0],
+                pk=payment_id,
                 status=Payment.Status.INITIATED,
             ).update(
-                status=Payment.Status.FAILED,
                 gateway_response={
-                    "error": "Payment verification failed after retries."
+                    "error": (
+                        "Payment verification failed after retries; "
+                        "gateway status is unknown."
+                    ),
+                    "verification_pending": True,
                 },
             )
+            try:
+                recheck_pending_payment.apply_async(
+                    args=(payment_id, 0),
+                    countdown=PENDING_RECHECK_INTERVAL_SECONDS,
+                )
+            except BrokerOperationalError:
+                logger.exception(
+                    "Could not queue payment reconciliation for payment %s",
+                    payment_id,
+                )
         return super().on_failure(exc, task_id, args, kwargs, einfo)
 
 
@@ -145,13 +163,28 @@ def recheck_pending_payment(payment_id, attempt=0):
     if complete:
         _finalize_payment(payment_id, True, {"status_api": result})
         return
-    if still_open and attempt + 1 < PENDING_RECHECK_MAX_ATTEMPTS:
-        _schedule_pending_recheck(payment_id, attempt + 1)
-        return
-
     response = dict(result)
     if still_open:
+        if attempt + 1 < PENDING_RECHECK_MAX_ATTEMPTS:
+            _schedule_pending_recheck(payment_id, attempt + 1)
+            return
+
         response["error"] = "Still pending after repeated gateway status checks."
+        Payment.objects.filter(
+            pk=payment_id,
+            status=Payment.Status.INITIATED,
+        ).update(
+            gateway_response={
+                "status_api": response,
+                "verification_pending": True,
+            },
+        )
+        logger.error(
+            "Payment %s remains pending after repeated gateway checks",
+            payment_id,
+        )
+        return
+
     _finalize_payment(payment_id, False, {"status_api": response})
 
 

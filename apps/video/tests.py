@@ -1,7 +1,12 @@
+import hashlib
+import hmac
+import json
+import time
 from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
+from django.test import override_settings
 from django.utils import timezone
 from django.urls import resolve
 from rest_framework.test import APITestCase
@@ -140,3 +145,53 @@ class VideoRoomEndpointTests(APITestCase):
         enqueue.assert_called_once()
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)
+
+    @override_settings(ZOOM_WEBHOOK_SECRET_TOKEN="test-webhook-secret")
+    def test_zoom_url_validation_rejects_unsigned_request(self):
+        timestamp = str(int(time.time()))
+        body = json.dumps({
+            "event": "endpoint.url_validation",
+            "payload": {"plainToken": "probe"},
+        }).encode()
+
+        response = self.client.generic(
+            "POST",
+            "/api/video/webhooks/zoom/",
+            body,
+            content_type="application/json",
+            HTTP_X_ZM_SIGNATURE="v0=invalid",
+            HTTP_X_ZM_REQUEST_TIMESTAMP=timestamp,
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    @override_settings(ZOOM_WEBHOOK_SECRET_TOKEN="test-webhook-secret")
+    def test_zoom_url_validation_accepts_signed_request(self):
+        timestamp = str(int(time.time()))
+        secret = "test-webhook-secret"
+        body = json.dumps({
+            "event": "endpoint.url_validation",
+            "payload": {"plainToken": "probe"},
+        }).encode()
+        message = f"v0:{timestamp}:".encode() + body
+        signature = "v0=" + hmac.new(
+            secret.encode(),
+            message,
+            hashlib.sha256,
+        ).hexdigest()
+
+        response = self.client.generic(
+            "POST",
+            "/api/video/webhooks/zoom/",
+            body,
+            content_type="application/json",
+            HTTP_X_ZM_SIGNATURE=signature,
+            HTTP_X_ZM_REQUEST_TIMESTAMP=timestamp,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["plainToken"], "probe")
+        self.assertEqual(
+            response.data["encryptedToken"],
+            hmac.new(secret.encode(), b"probe", hashlib.sha256).hexdigest(),
+        )

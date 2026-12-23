@@ -1,4 +1,5 @@
 from cryptography.fernet import Fernet, InvalidToken
+from django.contrib import admin
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connection
 from django.test import override_settings
@@ -53,6 +54,9 @@ class JournalEntryAPITests(APITestCase):
             self.client.get(f"/api/journal/{entry_id}/").status_code,
             404,
         )
+
+    def test_journal_entries_are_not_registered_in_admin(self):
+        self.assertNotIn(JournalEntry, admin.site._registry)
 
     def test_entry_is_private_to_its_owner(self):
         other_user = User.objects.create_user(email="other@example.com", password="test-pass")
