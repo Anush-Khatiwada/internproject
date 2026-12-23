@@ -1,0 +1,146 @@
+[
+  {
+    "model": "content.supporttopic",
+    "fields": {
+      "section": "relationship",
+      "title": {
+        "en": "Talking through a disagreement",
+        "ne": "असहमतिबारे शान्तपूर्वक कुरा गर्ने"
+      },
+      "body": {
+        "en": "Disagreements are a normal part of close relationships. What matters is how you have them.\n\nTry this: choose a calm time. Describe one situation, say how it affected you, and ask for one specific change. For example: “When plans changed without a message, I felt unimportant. Could you let me know next time?” Then listen, and repeat back what you heard before replying.\n\nIf either of you is too upset to listen, pause and agree on a time to return. If you feel afraid or unsafe with this person, do not try to resolve it alone. Open Need urgent help?.",
+        "ne": "नजिकको सम्बन्धमा असहमति हुनु स्वाभाविक हो। महत्त्वपूर्ण कुरा त्यसलाई कसरी सम्हालिन्छ भन्ने हो।\n\nयसो गरेर हेर्नुहोस्: शान्त समय रोज्नुहोस्। एउटा घटना बताउनुहोस्, त्यसले तपाईंलाई कस्तो महसुस गरायो भन्नुहोस् र एउटा स्पष्ट परिवर्तन अनुरोध गर्नुहोस्। त्यसपछि ध्यान दिएर सुन्नुहोस्।\n\nधेरै रिस उठे केही बेर रोकिनुहोस् र पछि कुरा गर्ने समय तय गर्नुहोस्। उक्त व्यक्तिसँग डर वा असुरक्षा महसुस हुन्छ भने एक्लै समाधान नखोज्नुहोस्। “तत्काल सहयोग चाहिन्छ?” खोल्नुहोस्।"
+      },
+      "order": 1,
+      "is_active": true
+    }
+  },
+  {
+    "model": "content.supporttopic",
+    "fields": {
+      "section": "relationship",
+      "title": {
+        "en": "Rebuilding trust after it has been hurt",
+        "ne": "टुटेको विश्वास फेरि बनाउने"
+      },
+      "body": {
+        "en": "Feeling doubtful or hurt after broken trust is understandable. Repair usually takes time and consistent actions, not a single apology.\n\nIt can help to name what happened, what each of you needs now, and one or two promises that can actually be kept. Review them together after a week or two.\n\nYou are not required to forgive on a schedule. A counsellor can help if the same argument keeps returning or you are unsure whether to continue.",
+        "ne": "विश्वास टुटेपछि शंका वा पीडा महसुस हुनु स्वाभाविक हो। सुधारका लागि एक पटकको माफी होइन, समय र निरन्तर व्यवहार चाहिन्छ।\n\nके भयो, अब दुवैलाई के चाहिन्छ र पूरा गर्न सकिने एक-दुई वाचा के हुन् भनी स्पष्ट पार्नुहोस्। केही हप्तापछि सँगै समीक्षा गर्नुहोस्।\n\nनिश्चित समयभित्रै माफ गर्नैपर्छ भन्ने छैन। उही झगडा दोहोरिए वा अगाडि बढ्ने कि नबढ्ने अन्योल भए परामर्शदाताले सहयोग गर्न सक्छन्।"
+      },
+      "order": 2,
+      "is_active": true
+    }
+  },
+  {
+    "model": "content.supporttopic",
+    "fields": {
+      "section": "relationship",
+      "title": {
+        "en": "Setting healthy boundaries",
+        "ne": "स्वस्थ सीमा तय गर्ने"
+      },
+      "body": {
+        "en": "A boundary explains what you are comfortable with and what you will do to look after yourself. It is not a way to control someone else.\n\nKeep it short and clear: “I want to talk about this, but not while we are shouting. I will take twenty minutes and come back.” Then follow through kindly.\n\nGuilt is common at first, especially with family. If setting a boundary could put you at risk, plan it with a counsellor or someone you trust first.",
+        "ne": "सीमाले तपाईं के कुरामा सहज हुनुहुन्छ र आफ्नो ख्याल राख्न के गर्नुहुन्छ भन्ने बताउँछ। यो अरूलाई नियन्त्रण गर्ने तरिका होइन।\n\nछोटो र स्पष्ट भन्नुहोस्: “म यसबारे कुरा गर्न चाहन्छु, तर चिच्याएर होइन। बीस मिनेटपछि फर्कन्छु।” त्यसपछि नम्रतापूर्वक पालना गर्नुहोस्।\n\nसुरुमा, विशेष गरी परिवारसँग, अपराधबोध हुन सक्छ। सीमा राख्दा जोखिम हुने भए पहिले परामर्शदाता वा भरपर्दो व्यक्तिसँग योजना बनाउनुहोस्।"
+      },
+      "order": 3,
+      "is_active": true
+    }
+  },
+  {
+    "model": "content.supporttopic",
+    "fields": {
+      "section": "just_talk",
+      "title": {
+        "en": "When you do not know where to start",
+        "ne": "कहाँबाट सुरु गर्ने थाहा नहुँदा"
+      },
+      "body": {
+        "en": "You do not need a clear problem or the right words to ask for a conversation. “Something feels heavy and I am not sure why” is enough.\n\nYou might begin with what has changed lately, what keeps returning to your mind, or what you wish someone understood. Share only what you want to, and stop whenever you need.\n\nA conversation is not a test. If talking once does not help, it is all right to try another time or another person.",
+        "ne": "कुरा गर्न स्पष्ट समस्या वा सही शब्द चाहिँदैन। “मन भारी छ, तर किन हो थाहा छैन” भन्नु नै पर्याप्त छ।\n\nहालै के बदलियो, मनमा के आइरहन्छ वा कसैले के बुझिदिए हुन्थ्यो भन्ने कुराबाट सुरु गर्न सक्नुहुन्छ। चाहेको जति मात्र भन्नुहोस्।\n\nकुराकानी परीक्षा होइन। एक पटकमा राहत नभए अर्को समय वा अर्को व्यक्तिसँग प्रयास गर्न सकिन्छ।"
+      },
+      "order": 4,
+      "is_active": true
+    }
+  },
+  {
+    "model": "content.supporttopic",
+    "fields": {
+      "section": "just_talk",
+      "title": {
+        "en": "Feeling lonely",
+        "ne": "एक्लोपन महसुस हुँदा"
+      },
+      "body": {
+        "en": "Loneliness can happen even when people are around you. It is a sign that you need connection, not a flaw in you.\n\nStart small: send one message to someone you have missed, spend time in a shared place, or join an activity that meets regularly. Familiarity often grows with repeated, short contact.\n\nIf loneliness has lasted for weeks and affects your sleep, appetite or daily tasks, consider speaking with a professional.",
+        "ne": "वरिपरि मानिस हुँदा पनि एक्लो महसुस हुन सक्छ। यो तपाईंको कमजोरी होइन, आत्मीयता चाहिएको संकेत हो।\n\nसानो कदमबाट सुरु गर्नुहोस्: सम्झिरहेको कसैलाई सन्देश पठाउनुहोस् वा नियमित हुने कुनै गतिविधिमा सहभागी हुनुहोस्।\n\nकेही हप्तादेखि एक्लोपनले निद्रा, भोक वा दैनिक काममा असर गरे पेशेवरसँग कुरा गर्नुहोस्।"
+      },
+      "order": 5,
+      "is_active": true
+    }
+  },
+  {
+    "model": "content.supporttopic",
+    "fields": {
+      "section": "just_talk",
+      "title": {
+        "en": "Unwinding after a hard day",
+        "ne": "कठिन दिनपछि मन हलुका पार्ने"
+      },
+      "body": {
+        "en": "Some days leave you tense or drained. You do not have to solve everything tonight.\n\nTake a few slow breaths, then name three things: what happened, what you are feeling, and what you need next, such as food, rest, quiet or company. Write down anything that can wait until tomorrow.\n\nIf hard days have become most days, talking with someone can help you understand what is adding up.",
+        "ne": "कुनै दिनले धेरै तनाव वा थकान दिन सक्छ। सबै कुरा आजै समाधान गर्नुपर्दैन।\n\nबिस्तारै केही पटक सास फेर्नुहोस्। के भयो, कस्तो महसुस भइरहेको छ र अब के चाहिन्छ भनी सोच्नुहोस्। भोलि गर्न मिल्ने कुरा लेखेर राख्नुहोस्।\n\nधेरैजसो दिन कठिन हुन थाले कसैसँग कुरा गर्दा कारण बुझ्न मद्दत मिल्छ।"
+      },
+      "order": 6,
+      "is_active": true
+    }
+  },
+  {
+    "model": "content.supporttopic",
+    "fields": {
+      "section": "self_help",
+      "title": {
+        "en": "Steadying yourself when anxious",
+        "ne": "चिन्ता बढ्दा आफूलाई सम्हाल्ने"
+      },
+      "body": {
+        "en": "Anxiety can bring a fast heartbeat, tight muscles and racing thoughts. These feelings usually rise and then ease.\n\nTry breathing in gently for four counts and out for six, for a few minutes. Then notice five things you can see, four you can feel and three you can hear. Stop if any exercise makes you feel worse.\n\nSeek medical care for chest pain, fainting or trouble breathing. If worry often disrupts your life, a professional can help.",
+        "ne": "चिन्ता हुँदा मुटु छिटो धड्कने, मांसपेशी कसिने र धेरै कुरा सोचिने हुन सक्छ। यस्तो अनुभूति प्रायः बढेर बिस्तारै घट्छ।\n\nकेही मिनेट चार गन्दासम्म सास लिनुहोस् र छ गन्दासम्म छोड्नुहोस्। त्यसपछि देखिने पाँच, महसुस हुने चार र सुनिने तीन कुरामा ध्यान दिनुहोस्। असहज भए रोक्नुहोस्।\n\nछाती दुखे, बेहोस भए वा सास फेर्न गाह्रो भए तुरुन्त स्वास्थ्य उपचार लिनुहोस्। चिन्ताले दैनिकी बिगारे पेशेवर सहयोग लिनुहोस्।"
+      },
+      "order": 7,
+      "is_active": true
+    }
+  },
+  {
+    "model": "content.supporttopic",
+    "fields": {
+      "section": "self_help",
+      "title": {
+        "en": "Sleeping when your mind is busy",
+        "ne": "मन अशान्त हुँदा निद्रा"
+      },
+      "body": {
+        "en": "A busy mind can make sleep difficult, and trying harder often adds pressure.\n\nKeep a steady wake-up time, lower lights and put screens away before bed. Note tomorrow’s concerns on paper. If you are still awake after a while, get up and do something quiet until you feel sleepy.\n\nTalk with a health professional if poor sleep continues for several weeks or makes daily life or driving unsafe.",
+        "ne": "धेरै सोचले निद्रा लाग्न गाह्रो हुन सक्छ, र जबरजस्ती गर्दा झन् दबाब बढ्छ।\n\nउठ्ने समय नियमित राख्नुहोस् र सुत्नुअघि मोबाइल टाढा राख्नुहोस्। भोलिका चिन्ता कागजमा लेख्नुहोस्। निद्रा नलागे उठेर शान्त काम गर्नुहोस्।\n\nकेही हप्तासम्म निद्रा बिग्रिए वा दैनिक काम र सवारी चलाउन असुरक्षित भए स्वास्थ्यकर्मीसँग कुरा गर्नुहोस्।"
+      },
+      "order": 8,
+      "is_active": true
+    }
+  },
+  {
+    "model": "content.supporttopic",
+    "fields": {
+      "section": "self_help",
+      "title": {
+        "en": "Taking small steps through low mood",
+        "ne": "मन उदास हुँदा साना कदम"
+      },
+      "body": {
+        "en": "Low mood can make ordinary tasks feel heavy. Waiting to feel motivated may keep you stuck, so begin very small.\n\nChoose one manageable action: wash your face, step outside for five minutes or reply to one person. Notice that you did it, without judging how much is left.\n\nIf low mood lasts two weeks or more, please speak with a professional. If you are thinking about harming yourself or ending your life, open Need urgent help? now or go to the nearest hospital.",
+        "ne": "मन उदास हुँदा साधारण काम पनि गाह्रो लाग्न सक्छ। जाँगर पर्खनुभन्दा सानो कामबाट सुरु गर्नुहोस्।\n\nएउटा सजिलो काम रोज्नुहोस्: मुख धुने, पाँच मिनेट बाहिर निस्कने वा कसैलाई जवाफ दिने। गर्न सकेको कुरालाई स्वीकार्नुहोस्।\n\nउदासी दुई हप्ता वा बढी रहे पेशेवरसँग कुरा गर्नुहोस्। आफूलाई हानि गर्ने वा जीवन अन्त्य गर्ने विचार आए अहिले नै “तत्काल सहयोग चाहिन्छ?” खोल्नुहोस् वा नजिकको अस्पताल जानुहोस्।"
+      },
+      "order": 9,
+      "is_active": true
+    }
+  }
+]
