@@ -8,6 +8,7 @@ import requests
 from django.test import TestCase
 from django.utils import timezone
 from kombu.exceptions import OperationalError as BrokerOperationalError
+from rest_framework.test import APITestCase
 
 from apps.accounts.models import User
 from apps.booking.models import Booking
@@ -20,6 +21,82 @@ from .tasks import (
     process_khalti_callback,
     recheck_pending_payment,
 )
+
+
+class PaymentInitiationViewTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="client@example.com",
+            password="test-pass",
+        )
+        professional_user = User.objects.create_user(
+            email="professional@example.com",
+            password="test-pass",
+        )
+        professional = Professional.objects.create(
+            user=professional_user,
+            display_name="Test Professional",
+            headline={"en": "Counsellor"},
+            bio={"en": "Test profile"},
+        )
+        self.booking = Booking.objects.create(
+            user=self.user,
+            professional=professional,
+            start=timezone.now() + timedelta(days=1),
+            end=timezone.now() + timedelta(days=1, minutes=60),
+            amount=Decimal("1000.00"),
+            status=Booking.Status.PENDING_PAYMENT,
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def initiate_esewa(self):
+        return self.client.post(
+            "/api/payments/initiate/",
+            {"booking_id": str(self.booking.pk), "provider": "esewa"},
+            format="json",
+        )
+
+    def test_failed_payment_can_be_retried(self):
+        Payment.objects.create(
+            user=self.user,
+            booking=self.booking,
+            provider=Payment.Provider.ESEWA,
+            amount=self.booking.amount,
+            status=Payment.Status.FAILED,
+        )
+
+        response = self.initiate_esewa()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["fields"])
+        self.assertEqual(
+            Payment.objects.filter(booking=self.booking, status=Payment.Status.INITIATED).count(),
+            1,
+        )
+
+    def test_concurrent_initiated_payment_is_not_duplicated(self):
+        Payment.objects.create(
+            user=self.user,
+            booking=self.booking,
+            provider=Payment.Provider.ESEWA,
+            amount=self.booking.amount,
+            status=Payment.Status.INITIATED,
+        )
+
+        response = self.initiate_esewa()
+
+        self.assertEqual(response.status_code, 409)
+
+    def test_expired_booking_cannot_start_payment(self):
+        Booking.objects.filter(pk=self.booking.pk).update(
+            created_at=timezone.now() - timedelta(minutes=16)
+        )
+
+        response = self.initiate_esewa()
+
+        self.assertEqual(response.status_code, 404)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.CANCELLED)
 
 
 class PaymentVerificationTaskTests(TestCase):
@@ -178,6 +255,32 @@ class PaymentVerificationTaskTests(TestCase):
         self.assertEqual(self.payment.status, Payment.Status.COMPLETED)
         self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)
         send_email.assert_called_once_with(str(self.booking.pk))
+
+    def test_late_payment_does_not_reconfirm_an_expired_booking(self):
+        self.booking.status = Booking.Status.CANCELLED
+        self.booking.save(update_fields=["status"])
+
+        with (
+            patch(
+                "apps.payment.tasks.verify_esewa",
+                return_value=(True, {"transaction_status": "COMPLETE"}),
+            ),
+            patch("apps.payment.tasks.send_booking_confirmation_email.delay") as send_email,
+        ):
+            process_esewa_callback.apply(
+                args=(
+                    str(self.payment.pk),
+                    {"total_amount": str(self.payment.amount)},
+                ),
+                throw=True,
+            )
+
+        self.payment.refresh_from_db()
+        self.booking.refresh_from_db()
+        self.assertEqual(self.payment.status, Payment.Status.COMPLETED)
+        self.assertTrue(self.payment.gateway_response["reservation_not_confirmed"])
+        self.assertEqual(self.booking.status, Booking.Status.CANCELLED)
+        send_email.assert_not_called()
 
     def test_retries_exhausted_keeps_payment_open_and_schedules_reconciliation(self):
         with patch(

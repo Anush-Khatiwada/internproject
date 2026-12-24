@@ -22,6 +22,10 @@ class UserSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "role", "is_onboarded", "date_joined")
 
 
+class LogoutSerializer(serializers.Serializer):
+    refresh = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+
+
 class OnboardingSerializer(serializers.ModelSerializer):
     class Meta:
         model = OnboardingResponse

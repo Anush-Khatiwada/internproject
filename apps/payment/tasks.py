@@ -201,8 +201,8 @@ def _finalize_payment(payment_id, verified, gateway_response):
         elif payment.status == Payment.Status.INITIATED:
             payment.gateway_response = gateway_response
             if verified:
-                complete_payment(payment)
-                booking_id = str(payment.booking_id)
+                if complete_payment(payment):
+                    booking_id = str(payment.booking_id)
             else:
                 payment.status = Payment.Status.FAILED
             payment.save()

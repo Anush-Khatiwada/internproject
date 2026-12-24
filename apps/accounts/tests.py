@@ -57,3 +57,57 @@ class AuthenticationThrottleTests(APITestCase):
         ]
 
         self.assertEqual(responses[-1].status_code, 429)
+
+
+class RefreshTokenRotationTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.password = "Strong-test-pass-123!"
+        self.user = get_user_model().objects.create_user(
+            email="refresh@example.com",
+            password=self.password,
+        )
+
+    def obtain_tokens(self):
+        response = self.client.post(
+            "/api/auth/token/",
+            {"email": self.user.email, "password": self.password},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.data
+
+    def test_refresh_rotates_token_and_blacklists_the_previous_one(self):
+        tokens = self.obtain_tokens()
+
+        response = self.client.post(
+            "/api/auth/token/refresh/",
+            {"refresh": tokens["refresh"]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotEqual(response.data["refresh"], tokens["refresh"])
+        old_refresh_response = self.client.post(
+            "/api/auth/token/refresh/",
+            {"refresh": tokens["refresh"]},
+            format="json",
+        )
+        self.assertEqual(old_refresh_response.status_code, 401)
+
+    def test_logout_blacklists_refresh_token(self):
+        tokens = self.obtain_tokens()
+
+        logout_response = self.client.post(
+            "/api/auth/logout/",
+            {"refresh": tokens["refresh"]},
+            format="json",
+        )
+        refresh_response = self.client.post(
+            "/api/auth/token/refresh/",
+            {"refresh": tokens["refresh"]},
+            format="json",
+        )
+
+        self.assertEqual(logout_response.status_code, 204)
+        self.assertEqual(refresh_response.status_code, 401)

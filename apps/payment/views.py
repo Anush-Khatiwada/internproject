@@ -6,8 +6,8 @@ from urllib.parse import urlencode
 
 import requests
 from django.conf import settings
+from django.db import transaction
 from django.http import HttpResponseRedirect
-from django.shortcuts import get_object_or_404
 from kombu.exceptions import OperationalError as BrokerOperationalError
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.booking.models import Booking
+from apps.booking.services import expire_pending_bookings
 
 from .models import Payment
 from .serializers import PaymentSerializer
@@ -35,13 +36,31 @@ class PaymentInitiateView(APIView):
         provider = request.data.get("provider")
         if provider not in (Payment.Provider.ESEWA, Payment.Provider.KHALTI):
             return Response({"detail": "provider must be 'esewa' or 'khalti'."}, status=400)
-        booking = get_object_or_404(
-            Booking, id=request.data.get("booking_id"),
-            user=request.user, status=Booking.Status.PENDING_PAYMENT,
+        booking_queryset = Booking.objects.filter(
+            pk=request.data.get("booking_id"),
+            user=request.user,
+            status=Booking.Status.PENDING_PAYMENT,
         )
-        payment = Payment.objects.create(
-            user=request.user, booking=booking, provider=provider, amount=booking.amount,
-        )
+        expire_pending_bookings(booking_queryset)
+        with transaction.atomic():
+            booking = booking_queryset.select_for_update().first()
+            if booking is None:
+                return Response({"detail": "Booking is not awaiting payment."}, status=404)
+            expire_pending_bookings(Booking.objects.filter(pk=booking.pk))
+            booking.refresh_from_db(fields=["status"])
+            if booking.status != Booking.Status.PENDING_PAYMENT:
+                return Response({"detail": "Booking is not awaiting payment."}, status=404)
+            if booking.payments.filter(status=Payment.Status.INITIATED).exists():
+                return Response(
+                    {"detail": "A payment attempt is already in progress."},
+                    status=409,
+                )
+            payment = Payment.objects.create(
+                user=request.user,
+                booking=booking,
+                provider=provider,
+                amount=booking.amount,
+            )
         base = request.build_absolute_uri("/").rstrip("/")
         if provider == Payment.Provider.ESEWA:
             payload = build_esewa_payload(
@@ -66,7 +85,10 @@ class PaymentInitiateView(APIView):
 
 
 def _redirect(payment):
-    qs = urlencode({"status": payment.status})
+    qs = urlencode({
+        "status": payment.status,
+        "booking_status": payment.booking.status,
+    })
     return HttpResponseRedirect(f"{settings.FRONTEND_URL}/payments/{payment.id}?{qs}")
 
 

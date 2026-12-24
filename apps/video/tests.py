@@ -49,6 +49,10 @@ class VideoRoomEndpointTests(APITestCase):
         self.client.force_authenticate(user=self.client_user)
 
     def test_video_room_route_returns_502_when_provisioning_fails(self):
+        self.booking.start = timezone.now() + timedelta(minutes=5)
+        self.booking.end = self.booking.start + timedelta(minutes=50)
+        self.booking.save(update_fields=["start", "end"])
+
         with self.assertLogs("apps.video.views", level="ERROR"):
             with patch(
                 "apps.video.views.join_payload",
@@ -85,6 +89,48 @@ class VideoRoomEndpointTests(APITestCase):
 
         self.assertEqual(response.status_code, 409)
         self.assertFalse(hasattr(self.booking, "counselling_session"))
+
+    def test_video_join_link_is_unavailable_before_join_window(self):
+        with patch("apps.video.views.join_payload") as join_payload:
+            response = self.client.get(f"/api/video/rooms/{self.booking.pk}/")
+
+        self.assertEqual(response.status_code, 403)
+        join_payload.assert_not_called()
+
+    def test_client_cannot_start_or_end_the_session(self):
+        self.booking.start = timezone.now() + timedelta(minutes=5)
+        self.booking.end = self.booking.start + timedelta(minutes=50)
+        self.booking.save(update_fields=["start", "end"])
+
+        for action in ("start", "end"):
+            with self.subTest(action=action):
+                response = self.client.post(
+                    f"/api/counselling/{self.booking.pk}/",
+                    {"action": action},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 403)
+
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)
+
+    def test_professional_can_end_session_near_its_scheduled_time(self):
+        self.booking.start = timezone.now() + timedelta(minutes=5)
+        self.booking.end = self.booking.start + timedelta(minutes=50)
+        self.booking.save(update_fields=["start", "end"])
+        self.client.force_authenticate(user=self.booking.professional.user)
+
+        with patch("apps.video.views.end_room") as end_room:
+            response = self.client.post(
+                f"/api/video/rooms/{self.booking.pk}/end/",
+                {},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        end_room.assert_called_once_with(self.booking)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.status, Booking.Status.COMPLETED)
 
     def test_video_route_is_mounted(self):
         match = resolve(f"/api/video/rooms/{self.booking.pk}/")

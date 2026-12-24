@@ -7,6 +7,7 @@ from decimal import Decimal
 import requests
 from django.conf import settings
 
+from apps.booking.models import Booking
 from apps.booking.services import confirm_booking
 
 
@@ -145,4 +146,13 @@ def complete_payment(payment):
     from django.utils import timezone
 
     payment.paid_at = timezone.now()
-    confirm_booking(payment.booking)
+    booking = Booking.objects.select_for_update().get(pk=payment.booking_id)
+    if booking.status == Booking.Status.PENDING_PAYMENT:
+        confirm_booking(booking)
+        return True
+
+    payment.gateway_response = {
+        **payment.gateway_response,
+        "reservation_not_confirmed": True,
+    }
+    return False

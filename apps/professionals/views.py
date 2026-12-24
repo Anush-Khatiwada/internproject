@@ -1,3 +1,4 @@
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils.dateparse import parse_date
 from rest_framework import generics
@@ -24,6 +25,14 @@ class ProfessionalDirectoryView(generics.ListAPIView):
             qs = qs.filter(specialities__slug=spec)
         if lang := self.request.query_params.get("language"):
             qs = qs.filter(id__in=[p.id for p in qs if lang in (p.languages or [])])
+        if search := self.request.query_params.get("search", "").strip():
+            qs = qs.filter(
+                Q(display_name__icontains=search)
+                | Q(headline__en__icontains=search)
+                | Q(headline__ne__icontains=search)
+                | Q(specialities__name__en__icontains=search)
+                | Q(specialities__name__ne__icontains=search)
+            )
         return qs.distinct()
 
 

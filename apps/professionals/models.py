@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from apps.core.models import LocalizedField
 
@@ -39,6 +40,19 @@ class Professional(models.Model):
     verified_at = models.DateTimeField(null=True, blank=True)
     is_accepting_clients = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        previous_verified_at = self.verified_at
+        if self.verification_status == self.Verification.VERIFIED:
+            self.verified_at = self.verified_at or timezone.now()
+        else:
+            self.verified_at = None
+
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and self.verified_at != previous_verified_at:
+            kwargs["update_fields"] = set(update_fields) | {"verified_at"}
+
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.display_name

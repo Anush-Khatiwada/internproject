@@ -1,5 +1,4 @@
 from django.contrib import admin
-from django.utils import timezone
 
 from .models import Availability, Professional, Speciality
 
@@ -44,10 +43,6 @@ class ProfessionalAdmin(admin.ModelAdmin):
     )
 
     def save_model(self, request, obj, form, change):
-        if obj.verification_status == Professional.Verification.VERIFIED:
-            obj.verified_at = obj.verified_at or timezone.now()
-        else:
-            obj.verified_at = None
         super().save_model(request, obj, form, change)
 
         user = obj.user

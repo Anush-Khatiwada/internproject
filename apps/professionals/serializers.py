@@ -1,3 +1,4 @@
+from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
 from apps.core.serializers import LocalizedSerializerMixin
@@ -54,6 +55,14 @@ class ProfessionalApplySerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         specialities = validated_data.pop("specialities")
         user = self.context["request"].user
-        professional = Professional.objects.create(user=user, **validated_data)
-        professional.specialities.set(specialities)
+        try:
+            with transaction.atomic():
+                professional = Professional.objects.create(user=user, **validated_data)
+                professional.specialities.set(specialities)
+        except IntegrityError:
+            if Professional.objects.filter(user=user).exists():
+                raise serializers.ValidationError(
+                    "You already have a professional application."
+                )
+            raise
         return professional

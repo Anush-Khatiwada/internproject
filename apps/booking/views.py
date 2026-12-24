@@ -9,9 +9,13 @@ from rest_framework.views import APIView
 
 from apps.professionals.models import Professional
 
-from .services import complete_expired_bookings
+from .services import (
+    complete_expired_bookings,
+    expire_pending_bookings,
+    is_session_joinable,
+)
 from .models import Booking
-from .serializers import BookingSerializer, CounsellingSessionSerializer, CreateBookingSerializer
+from .serializers import BookingSerializer, CreateBookingSerializer
 
 
 class MyBookingsView(generics.ListAPIView):
@@ -19,6 +23,7 @@ class MyBookingsView(generics.ListAPIView):
 
     def get_queryset(self):
         bookings = Booking.objects.filter(user=self.request.user)
+        expire_pending_bookings(bookings)
         complete_expired_bookings(bookings)
         return bookings.select_related("professional").order_by("-start")
 
@@ -29,6 +34,7 @@ class ProfessionalBookingsView(generics.ListAPIView):
     def get_queryset(self):
         professional = get_object_or_404(Professional, user=self.request.user)
         bookings = Booking.objects.filter(professional=professional)
+        expire_pending_bookings(bookings)
         complete_expired_bookings(bookings)
         return bookings.order_by("-start")
 
@@ -55,8 +61,9 @@ class BookingCancelView(APIView):
             return Response({"detail": "Bookings can be cancelled up to 24 hours before the session."}, status=400)
         booking.status = Booking.Status.CANCELLED
         booking.save(update_fields=["status", "updated_at"])
-        # TODO: refund via gateway if a completed payment exists
-        return Response({"detail": "Booking cancelled."})
+        return Response({
+            "detail": "Booking cancelled. Payments are non-refundable.",
+        })
 
 
 class CounsellingSessionView(APIView):
@@ -74,27 +81,49 @@ class CounsellingSessionView(APIView):
         booking = self._booking(request, booking_id)
         if booking.status not in (Booking.Status.CONFIRMED, Booking.Status.IN_PROGRESS):
             return Response({"detail": "Booking is not confirmed."}, status=409)
-        session = getattr(booking, "counselling_session", None)
-        if session is None:
-            return Response({"detail": "No session yet — payment pending."}, status=404)
-        return Response(CounsellingSessionSerializer(session).data)
+        if not is_session_joinable(booking):
+            return Response(
+                {"detail": "Session links are available only near the session time."},
+                status=403,
+            )
+        from apps.video.services import VideoProvisioningError, join_payload
+
+        try:
+            return Response(join_payload(booking, request.user))
+        except VideoProvisioningError:
+            return Response(
+                {"detail": "Video session is temporarily unavailable. Please try again."},
+                status=502,
+            )
 
     def post(self, request, booking_id):
         booking = self._booking(request, booking_id)
         if booking.status not in (Booking.Status.CONFIRMED, Booking.Status.IN_PROGRESS):
             return Response({"detail": "Booking is not confirmed."}, status=409)
+        if request.user != booking.professional.user:
+            raise PermissionDenied("Only the professional can start or end the session.")
+        if not is_session_joinable(booking):
+            return Response(
+                {"detail": "Sessions can only be started or ended near the session time."},
+                status=403,
+            )
         action = request.data.get("action")
         if action not in ("start", "end"):
             return Response({"detail": "action must be 'start' or 'end'."}, status=400)
-        from .models import CounsellingSession
-        session, _ = CounsellingSession.objects.get_or_create(booking=booking)
-        now = timezone.now()
+        from apps.video.services import VideoProvisioningError, end_room, join_payload
+
         if action == "start":
-            session.started_at = session.started_at or now
+            try:
+                result = join_payload(booking, request.user)
+            except VideoProvisioningError:
+                return Response(
+                    {"detail": "Video session is temporarily unavailable. Please try again."},
+                    status=502,
+                )
             booking.status = Booking.Status.IN_PROGRESS
         else:
-            session.ended_at = now
+            end_room(booking)
             booking.status = Booking.Status.COMPLETED
-        session.save()
+            result = {"detail": "Session ended."}
         booking.save(update_fields=["status", "updated_at"])
-        return Response(CounsellingSessionSerializer(session).data)
+        return Response(result)

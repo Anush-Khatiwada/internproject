@@ -11,7 +11,7 @@ class EncryptedTextField(models.TextField):
     def _fernet(self):
         key = settings.FIELD_ENCRYPTION_KEY
         if not key:
-            raise ImproperlyConfigured("Set FIELD_ENCRYPTION_KEY before using journal entries.")
+            raise ImproperlyConfigured("Set FIELD_ENCRYPTION_KEY before using encrypted text fields.")
         try:
             return Fernet(key.encode())
         except ValueError as exc:

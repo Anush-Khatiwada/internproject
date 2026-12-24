@@ -2,6 +2,8 @@ from apps.core.models import LocalizedField
 from django.conf import settings
 from django.db import models
 
+from apps.journal.models import EncryptedTextField
+
 
 class SupportTopic(models.Model):
     class Section(models.TextChoices):
@@ -28,7 +30,7 @@ class TalkRequest(models.Model):
         CANCELLED = "cancelled", ""
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="talk_requests")
-    message = models.TextField(blank=True)
+    message = EncryptedTextField(blank=True)
     preferred_language = models.CharField(max_length=2, default="en")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     matched_professional = models.ForeignKey("professionals.Professional", null=True, blank=True,

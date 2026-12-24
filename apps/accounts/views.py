@@ -4,12 +4,14 @@ from rest_framework import generics
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from apps.core.throttles import LoginRateThrottle, RegistrationRateThrottle, TokenRefreshRateThrottle
 from .models import OnboardingResponse, User
 from .onboarding_questions import ONBOARDING_QUESTIONS
-from .serializers import OnboardingSerializer, RegisterSerializer, UserSerializer
+from .serializers import LogoutSerializer, OnboardingSerializer, RegisterSerializer, UserSerializer
 
 # Maps onboarding answers → app sections the frontend should show
 RECOMMENDATIONS = {
@@ -35,6 +37,23 @@ class LoginView(TokenObtainPairView):
 
 class RefreshTokenView(TokenRefreshView):
     throttle_classes = [TokenRefreshRateThrottle]
+
+
+class LogoutView(generics.GenericAPIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    serializer_class = LogoutSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        refresh = serializer.validated_data.get("refresh")
+        if refresh:
+            try:
+                RefreshToken(refresh).blacklist()
+            except TokenError:
+                return Response(status=204)
+        return Response(status=204)
 
 
 class MeView(generics.RetrieveUpdateAPIView):

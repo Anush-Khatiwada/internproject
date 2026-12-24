@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.booking.models import Booking
-from apps.booking.services import complete_expired_bookings
+from apps.booking.services import complete_expired_bookings, is_session_joinable
 
 from .models import VideoEvent, VideoRoom
 from .services import VideoProvisioningError, end_room, join_payload
@@ -36,6 +36,11 @@ class VideoRoomView(APIView):
         booking.refresh_from_db(fields=["status"])
         if booking.status not in (Booking.Status.CONFIRMED, Booking.Status.IN_PROGRESS):
             return Response({"detail": "Booking is not confirmed."}, status=409)
+        if not is_session_joinable(booking):
+            return Response(
+                {"detail": "Session links are available only near the session time."},
+                status=403,
+            )
         try:
             return Response(join_payload(booking, request.user))
         except VideoProvisioningError:
@@ -51,7 +56,16 @@ class VideoRoomEndView(APIView):
         booking = _participant_booking(request, booking_id)
         if request.user != booking.professional.user:
             raise PermissionDenied("Only the professional can end the session.")
+        if booking.status not in (Booking.Status.CONFIRMED, Booking.Status.IN_PROGRESS):
+            return Response({"detail": "Booking is not confirmed."}, status=409)
+        if not is_session_joinable(booking):
+            return Response(
+                {"detail": "Sessions can only be ended near the session time."},
+                status=403,
+            )
         end_room(booking)
+        booking.status = Booking.Status.COMPLETED
+        booking.save(update_fields=["status", "updated_at"])
         return Response({"detail": "Session ended."})
 
 
